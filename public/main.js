@@ -538,6 +538,13 @@ function writeSave() {
   }
 }
 
+/* A script that dies halfway leaves a page where nothing responds. Rather
+   than sit there looking broken, say so and offer the reload. */
+window.addEventListener('error', () => {
+  const banner = document.getElementById('updateBanner');
+  if (banner) banner.classList.remove('hidden');
+});
+
 /* ------------------------------------------------------- account, lobby ---
    One character per account. The hero is fixed at creation; the name can
    change once a month (the server enforces it). If the backend is unreachable

@@ -17,11 +17,13 @@ import os
 import re
 import time
 import unicodedata
+from pathlib import Path
 from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
 
 from .telegram import InitDataError, player_id_from
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -36,6 +38,20 @@ MAX_BODY_BYTES = 8 * 1024
 TOP_LIMIT = 10
 SERVER_NAME = "python-fastapi"
 VERSION = "2.8.0"
+
+# Every deploy gets its own asset URL. Vercel sets the commit; locally fall back
+# to the mtime of the main script so a restart also busts the cache.
+def _build_id() -> str:
+    sha = (os.getenv("VERCEL_GIT_COMMIT_SHA") or "").strip()
+    if sha:
+        return sha[:8]
+    try:
+        return str(int(Path(__file__).resolve().parent.parent.joinpath("public", "main.js").stat().st_mtime))[-8:]
+    except OSError:
+        return "dev"
+
+
+BUILD_ID = _build_id()
 
 STARTED_AT = time.time()
 
@@ -601,23 +617,40 @@ def create_app(
 
 
 class GameStatic(StaticFiles):
-    """Static files with cache headers that suit a game build."""
+    """Static files with cache headers that suit a game build.
+
+    The page shell is never cached. Its asset URLs carry the deploy id, so a new
+    deploy asks the browser for new files — and each file can then be cached for
+    a year without a stale copy ever being possible. That mismatch (fresh HTML,
+    day-old JavaScript) is what makes buttons look dead.
+    """
 
     async def get_response(self, path: str, scope: Any) -> Any:  # type: ignore[override]
-        try:
-            response = await super().get_response(path, scope)
-        except StarletteHTTPException as exc:
-            # A deep link with no file extension boots the game instead of 404.
-            if exc.status_code == 404 and "." not in path.rsplit("/", 1)[-1]:
-                response = await super().get_response("index.html", scope)
-            else:
+        shell = path in ("", ".", "index.html")
+        if shell:
+            index = Path(self.directory) / "index.html"
+            try:
+                html = index.read_text(encoding="utf-8")
+            except OSError:
+                raise StarletteHTTPException(status_code=404) from None
+            if BUILD_ID:
+                html = re.sub(r"\?v=[0-9A-Za-z._-]+", f"?v={BUILD_ID}", html)
+            response = HTMLResponse(html, headers={"content-type": "text/html; charset=utf-8"})
+        else:
+            try:
+                response = await super().get_response(path, scope)
+            except StarletteHTTPException as exc:
+                # A deep link with no file extension boots the game instead of 404.
+                if exc.status_code == 404 and "." not in path.rsplit("/", 1)[-1]:
+                    return await self.get_response("index.html", scope)
                 raise
-        if path.endswith(".html") or path in ("", "."):
-            # The shell must never be served stale by a browser *or* by the CDN.
+
+        if shell:
             response.headers["cache-control"] = "no-cache, no-store, must-revalidate"
             response.headers["cdn-cache-control"] = "no-store"
             response.headers["vercel-cdn-cache-control"] = "no-store"
         else:
-            response.headers["cache-control"] = "public, max-age=86400"
+            # The URL already carries the build id, so this can be permanent.
+            response.headers["cache-control"] = "public, max-age=31536000, immutable"
         response.headers["x-content-type-options"] = "nosniff"
         return response
