@@ -107,6 +107,18 @@
     </div>
 
     <!-- ------------------------------------------------------------ title -->
+    <!-- Compatibility shim: an older cached script looks for these two
+         elements at load. They stay hidden and the current build never uses
+         them, so a client that is a release behind still runs instead of
+         dying on a null element and leaving every button dead. -->
+    <div id="legacyFields" hidden aria-hidden="true">
+      <input id="heroName" maxlength="16" tabindex="-1" autocomplete="off" />
+      <div id="genderPick">
+        <button type="button" class="seg-btn active" data-gender="m">Male</button>
+        <button type="button" class="seg-btn" data-gender="f">Female</button>
+      </div>
+    </div>
+
     <section class="screen hidden" id="screenCreate">
       <div class="card">
         <h1>ZenDrift</h1>
