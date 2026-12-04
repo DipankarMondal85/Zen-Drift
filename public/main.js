@@ -1,0 +1,523 @@
+// Emberfall — boot, input, camera, HUD and screen flow.
+
+import { createGame, step, serialize, revive } from '/engine/game.js';
+import { createRenderer } from '/render.js';
+
+const VERSION = 'v1.0.0';
+const BUILT = '2026-12-04';
+const SAVE_KEY = 'emberfall_save_v1';
+const NAME_KEY = 'emberfall_hero';
+
+const canvas = document.getElementById('stage');
+const renderer = createRenderer(canvas);
+
+const el = {
+  hud: document.getElementById('hud'),
+  lvl: document.getElementById('lvl'),
+  region: document.getElementById('region'),
+  hpFill: document.getElementById('hpFill'),
+  hpText: document.getElementById('hpText'),
+  xpFill: document.getElementById('xpFill'),
+  gold: document.getElementById('gold'),
+  potions: document.getElementById('potions'),
+  kills: document.getElementById('kills'),
+  bossBar: document.getElementById('bossBar'),
+  bossFill: document.getElementById('bossFill'),
+  hint: document.getElementById('hint'),
+  toasts: document.getElementById('toasts'),
+  touch: document.getElementById('touch'),
+  stick: document.getElementById('stick'),
+  knob: document.getElementById('knob'),
+  heroName: document.getElementById('heroName'),
+  build: document.getElementById('build'),
+  legends: document.getElementById('legends'),
+  legends2: document.getElementById('legends2'),
+  saveInfo: document.getElementById('saveInfo'),
+  summary: document.getElementById('summary'),
+  victoryStatus: document.getElementById('victoryStatus'),
+  screens: {
+    title: document.getElementById('screenTitle'),
+    pause: document.getElementById('screenPause'),
+    death: document.getElementById('screenDeath'),
+    victory: document.getElementById('screenVictory'),
+  },
+};
+
+el.build.textContent = `${VERSION} · ${BUILT}`;
+el.heroName.value = localStorage.getItem(NAME_KEY) || '';
+
+let game = null;
+let running = false;
+let paused = false;
+let last = 0;
+let saveTimer = 0;
+let victorySent = false;
+
+const camera = { x: 0, y: 0 };
+const keys = new Set();
+const pressed = { attack: false, dodge: false, interact: false, potion: false };
+const stick = { x: 0, y: 0, active: false, id: null };
+
+/* ------------------------------------------------------------------ input */
+
+const MOVE_KEYS = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  w: [0, -1],
+  s: [0, 1],
+  a: [-1, 0],
+  d: [1, 0],
+  W: [0, -1],
+  S: [0, 1],
+  A: [-1, 0],
+  D: [1, 0],
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
+  if (MOVE_KEYS[e.key]) {
+    keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    e.preventDefault();
+    return;
+  }
+  switch (e.key) {
+    case 'j':
+    case 'J':
+    case ' ':
+      pressed.attack = true;
+      e.preventDefault();
+      break;
+    case 'Shift':
+      pressed.dodge = true;
+      break;
+    case 'e':
+    case 'E':
+      pressed.interact = true;
+      break;
+    case 'q':
+    case 'Q':
+      pressed.potion = true;
+      break;
+    case 'Escape':
+      if (running) togglePause();
+      break;
+    default:
+      break;
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (MOVE_KEYS[e.key]) keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+});
+
+function keyboardVector() {
+  let x = 0;
+  let y = 0;
+  for (const key of keys) {
+    const v = MOVE_KEYS[key] || MOVE_KEYS[key.toUpperCase?.()] || null;
+    if (v) {
+      x += v[0];
+      y += v[1];
+    }
+  }
+  return { x, y };
+}
+
+/* -------------------------------------------------------- touch controls */
+
+const coarse = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (coarse) el.touch.classList.remove('hidden');
+
+function stickMove(e) {
+  const rect = el.stick.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = e.clientX - cx;
+  let dy = e.clientY - cy;
+  const max = rect.width / 2 - 12;
+  const len = Math.hypot(dx, dy);
+  if (len > max) {
+    dx = (dx / len) * max;
+    dy = (dy / len) * max;
+  }
+  stick.x = dx / max;
+  stick.y = dy / max;
+  el.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+
+el.stick.addEventListener('pointerdown', (e) => {
+  stick.active = true;
+  stick.id = e.pointerId;
+  el.stick.setPointerCapture(e.pointerId);
+  stickMove(e);
+  e.preventDefault();
+});
+
+el.stick.addEventListener('pointermove', (e) => {
+  if (stick.active && e.pointerId === stick.id) stickMove(e);
+});
+
+function endStick(e) {
+  if (e && e.pointerId !== undefined && e.pointerId !== stick.id) return;
+  stick.active = false;
+  stick.id = null;
+  stick.x = 0;
+  stick.y = 0;
+  el.knob.style.transform = 'translate(0, 0)';
+}
+
+el.stick.addEventListener('pointerup', endStick);
+el.stick.addEventListener('pointercancel', endStick);
+el.stick.addEventListener('lostpointercapture', endStick);
+
+function bindButton(id, action) {
+  const node = document.getElementById(id);
+  node.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    pressed[action] = true;
+  });
+}
+
+bindButton('btnAttack', 'attack');
+bindButton('btnDodge', 'dodge');
+bindButton('btnPotion', 'potion');
+
+/* ---------------------------------------------------------------- screens */
+
+function showScreen(name) {
+  for (const [key, node] of Object.entries(el.screens)) {
+    node.classList.toggle('hidden', key !== name);
+  }
+  if (name) el.hud.classList.add('hidden');
+  else el.hud.classList.remove('hidden');
+}
+
+function heroName() {
+  return (el.heroName.value || '').trim().slice(0, 16) || 'Wanderer';
+}
+
+function readSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSave() {
+  if (!game) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(serialize(game)));
+    if (el.saveInfo) {
+      el.saveInfo.textContent = `Saved — level ${game.player.level}, ${game.player.gold} gold`;
+    }
+  } catch {
+    /* storage full or blocked: the run continues without a save */
+  }
+}
+
+function startGame(save = null) {
+  localStorage.setItem(NAME_KEY, heroName());
+  const seed = save ? save.seed : (Date.now() % 900000) + 1013;
+  game = createGame({ seed, save });
+  running = true;
+  paused = false;
+  victorySent = false;
+  saveTimer = 0;
+  keys.clear();
+  Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false });
+  Object.assign(stick, { x: 0, y: 0, active: false });
+  camera.x = game.player.x - renderer.size.W / 2;
+  camera.y = game.player.y - renderer.size.H / 2;
+  showScreen(null);
+  updateHud();
+  if (save) toast(`Welcome back, ${heroName()}`, 'chest');
+  else toast('The Ember Warden stirs in the north-east', 'boss');
+  writeSave();
+}
+
+function togglePause(force) {
+  if (!running) return;
+  paused = force === undefined ? !paused : force;
+  if (paused) {
+    writeSave();
+    showScreen('pause');
+  } else {
+    showScreen(null);
+  }
+}
+
+function backToTitle() {
+  running = false;
+  paused = false;
+  showScreen('title');
+  refreshTitle();
+}
+
+/* ----------------------------------------------------------------- toasts */
+
+function toast(text, kind = '') {
+  const node = document.createElement('div');
+  node.className = `toast ${kind}`.trim();
+  node.textContent = text;
+  el.toasts.append(node);
+  while (el.toasts.children.length > 3) el.toasts.firstChild.remove();
+  setTimeout(() => node.remove(), 3000);
+}
+
+/* -------------------------------------------------------- hall of legends */
+
+async function loadLegends() {
+  try {
+    const res = await fetch('/api/legends');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    for (const list of [el.legends, el.legends2]) {
+      if (!list) continue;
+      list.innerHTML = '';
+      if (!Array.isArray(rows) || rows.length === 0) {
+        list.innerHTML = '<li class="empty">No one has felled the Warden yet</li>';
+        continue;
+      }
+      rows.slice(0, 8).forEach((row, i) => {
+        const li = document.createElement('li');
+        const rank = document.createElement('span');
+        rank.className = 'rank';
+        rank.textContent = String(i + 1);
+        const who = document.createElement('span');
+        who.className = 'who';
+        who.textContent = row.hero_name;
+        const pts = document.createElement('span');
+        pts.className = 'pts';
+        pts.textContent = `Lv ${row.level} · ${formatTime(row.run_seconds)}`;
+        li.append(rank, who, pts);
+        list.append(li);
+      });
+    }
+  } catch {
+    for (const list of [el.legends, el.legends2]) {
+      if (!list) continue;
+      list.innerHTML = '<li class="empty">Hall unavailable — the game still works offline</li>';
+    }
+  }
+}
+
+async function submitVictory() {
+  if (victorySent) return;
+  victorySent = true;
+  const payload = {
+    heroName: heroName(),
+    level: game.player.level,
+    runSeconds: Math.round(game.time),
+    kills: game.kills,
+  };
+  el.victoryStatus.textContent = 'Inscribing your name…';
+  el.victoryStatus.classList.remove('bad');
+  try {
+    const res = await fetch('/api/legends', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    el.victoryStatus.textContent = 'Your name is in the Hall of Legends.';
+    await loadLegends();
+  } catch {
+    el.victoryStatus.textContent = 'Could not reach the Hall — your victory still stands here.';
+    el.victoryStatus.classList.add('bad');
+  }
+}
+
+function formatTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function refreshTitle() {
+  const save = readSave();
+  const cont = document.getElementById('btnContinue');
+  cont.disabled = !save;
+  cont.title = save
+    ? `Level ${save.player.level}, ${save.player.gold} gold`
+    : 'No saved run yet';
+  loadLegends();
+}
+
+/* --------------------------------------------------------------- HUD/flow */
+
+function updateHud() {
+  if (!game) return;
+  const p = game.player;
+  const hpPct = Math.max(0, Math.min(1, p.hp / p.maxHp));
+  const xpPct = Math.max(0, Math.min(1, p.xp / p.xpNext));
+  el.hpFill.style.width = `${hpPct * 100}%`;
+  el.hpText.textContent = `${Math.round(p.hp)} / ${p.maxHp}`;
+  el.xpFill.style.width = `${xpPct * 100}%`;
+  el.lvl.textContent = String(p.level);
+  el.region.textContent = game.regionName;
+  el.gold.textContent = String(p.gold);
+  el.potions.textContent = String(p.potions);
+  el.kills.textContent = String(game.kills);
+
+  const boss = game.monsters.find((m) => m.type === 'warden' && !m.dead);
+  if (boss) {
+    el.bossBar.classList.remove('hidden');
+    el.bossFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+  } else {
+    el.bossBar.classList.add('hidden');
+  }
+  if (game.hint) {
+    el.hint.textContent = game.hint;
+    el.hint.classList.remove('hidden');
+  } else {
+    el.hint.classList.add('hidden');
+  }
+}
+
+function drainEvents() {
+  if (!game || game.events.length === 0) return;
+  for (const event of game.events.splice(0, game.events.length)) {
+    if (event.type === 'kill') continue; // too noisy for a toast
+    toast(event.text, event.type);
+  }
+}
+
+function handlePhase() {
+  if (!game) return;
+  if (game.phase === 'dead' && running) {
+    running = false;
+    el.hint.classList.add('hidden');
+    showScreen('death');
+  }
+  if (game.phase === 'victory' && running) {
+    running = false;
+    el.hint.classList.add('hidden');
+    el.summary.innerHTML = `
+      <div><b>${game.player.level}</b><span>Level</span></div>
+      <div><b>${game.kills}</b><span>Slain</span></div>
+      <div><b>${formatTime(game.time)}</b><span>Time</span></div>`;
+    el.victoryStatus.textContent = '';
+    showScreen('victory');
+    submitVictory();
+  }
+}
+
+/* ------------------------------------------------------------------- loop */
+
+function frame(now) {
+  const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
+  last = now;
+
+  if (game && running && !paused) {
+    const kb = keyboardVector();
+    const mx = stick.active && Math.hypot(stick.x, stick.y) > 0.15 ? stick.x : kb.x;
+    const my = stick.active && Math.hypot(stick.x, stick.y) > 0.15 ? stick.y : kb.y;
+
+    step(game, dt, {
+      mx,
+      my,
+      attack: pressed.attack,
+      dodge: pressed.dodge,
+      interact: pressed.interact,
+      potion: pressed.potion,
+    });
+    Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false });
+
+    drainEvents();
+    handlePhase();
+
+    // camera: ease toward the hero, then clamp to the world edges
+    const { W, H } = renderer.size;
+    const worldW = game.world.w * 32;
+    const worldH = game.world.h * 32;
+    const targetX = worldW > W ? Math.max(0, Math.min(worldW - W, game.player.x - W / 2)) : (worldW - W) / 2;
+    const targetY = worldH > H ? Math.max(0, Math.min(worldH - H, game.player.y - H / 2)) : (worldH - H) / 2;
+    const ease = Math.min(1, dt * 9);
+    camera.x += (targetX - camera.x) * ease;
+    camera.y += (targetY - camera.y) * ease;
+
+    saveTimer += dt;
+    if (saveTimer > 15) {
+      saveTimer = 0;
+      writeSave();
+    }
+  }
+
+  if (game) {
+    renderer.draw(game, camera, now);
+    if (running) updateHud();
+  }
+
+  requestAnimationFrame(frame);
+}
+
+/* ---------------------------------------------------------------- buttons */
+
+document.getElementById('btnNew').addEventListener('click', () => startGame(null));
+document.getElementById('btnContinue').addEventListener('click', () => {
+  const save = readSave();
+  if (save) startGame(save);
+});
+document.getElementById('btnResume').addEventListener('click', () => togglePause(false));
+document.getElementById('btnSave').addEventListener('click', () => {
+  writeSave();
+  toast('Game saved', 'chest');
+});
+document.getElementById('btnQuit').addEventListener('click', () => {
+  writeSave();
+  backToTitle();
+});
+document.getElementById('btnRevive').addEventListener('click', () => {
+  if (!game) return;
+  revive(game);
+  running = true;
+  paused = false;
+  showScreen(null);
+  writeSave();
+  toast('You rise at camp', 'chest');
+});
+document.getElementById('btnAgain').addEventListener('click', () => {
+  localStorage.removeItem(SAVE_KEY);
+  startGame(null);
+});
+document.getElementById('btnTitle').addEventListener('click', () => backToTitle());
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && running && !paused) togglePause(true);
+});
+
+window.addEventListener('resize', () => renderer.resize());
+
+/* -------------------------------------------------------------------- boot */
+
+renderer.resize();
+refreshTitle();
+showScreen('title');
+
+// A quiet world behind the title screen.
+game = createGame({ seed: 5150 });
+camera.x = game.player.x - renderer.size.W / 2;
+camera.y = game.player.y - renderer.size.H / 2;
+
+requestAnimationFrame(frame);
+
+// Test hook: lets an automated browser check read state and drive the game
+// without touching gameplay code.
+window.__ember = {
+  get state() {
+    return game;
+  },
+  get running() {
+    return running;
+  },
+  get paused() {
+    return paused;
+  },
+  start: startGame,
+  revive: () => document.getElementById('btnRevive').click(),
+  pause: togglePause,
+};

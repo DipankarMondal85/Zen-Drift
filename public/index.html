@@ -1,210 +1,128 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Zen Drift — Relaxing Arcade Game by Kiran Mondal</title>
-  <meta name="title" content="Zen Drift — Relaxing Arcade Game by Kiran Mondal">
-  <meta name="description" content="Play Zen Drift, a beautiful, high-satisfaction relaxing arcade game developed by Kiran Mondal (Babai). Dodge obstacles, collect golden stars, and top the leaderboard!">
-  <meta name="keywords" content="Zen Drift, Kiran Mondal, Babai, Kiran Mondal Games, Zen Drift Game, Relaxing Game, HTML5 Arcade Game, Neon Game, JavaScript Game">
-  <meta name="author" content="Kiran Mondal (Babai)">
-  <meta name="robots" content="index, follow">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Emberfall — an open-world action RPG</title>
+    <meta
+      name="description"
+      content="Emberfall is a browser action RPG: roam five regions of an open world, fight monsters in real time, level up, loot chests and face the Ember Warden."
+    />
+    <meta name="theme-color" content="#0a0d14" />
+    <link rel="icon" href="/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <canvas id="stage" aria-label="Emberfall game world"></canvas>
 
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="Zen Drift — Relaxing Arcade Game by Kiran Mondal">
-  <meta property="og:description" content="Play Zen Drift, a beautiful, high-satisfaction relaxing arcade game developed by Kiran Mondal. Dodge obstacles, collect golden stars, and top the leaderboard!">
-  <meta property="og:image" content="/logo.svg">
-
-  <meta property="twitter:card" content="summary_large_image">
-  <meta property="twitter:title" content="Zen Drift — Relaxing Arcade Game by Kiran Mondal">
-  <meta property="twitter:description" content="Play Zen Drift, a beautiful, high-satisfaction relaxing arcade game developed by Kiran Mondal.">
-  <meta property="twitter:image" content="/logo.svg">
-
-  <link rel="icon" type="image/svg+xml" href="/logo.svg">
-
-  <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    body, html {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background-color: #090d16;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-      color: #adbac7;
-    }
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      position: absolute;
-      top: 0;
-      left: 0;
-      z-index: 1;
-      touch-action: none; /* মোবাইলে ৩ মিলি-সেকেন্ডের টাচ ডিলে সম্পূর্ণ রিমুভ করার জন্য */
-    }
-    .ui-container {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 2;
-      pointer-events: none;
-    }
-    .interactive {
-      pointer-events: auto;
-    }
-    /* গ্লাসি বা ফ্রস্টেড গ্লাস ডিজাইন */
-    .glass-panel {
-      background: rgba(13, 17, 23, 0.7);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(240, 246, 252, 0.1);
-      border-radius: 16px;
-      padding: 24px;
-      width: 90%;
-      max-width: 400px;
-      text-align: center;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-    }
-    #menu {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-    }
-    h1 {
-      font-size: 28px;
-      font-weight: 800;
-      color: #58a6ff;
-      margin-bottom: 8px;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-    }
-    .subtitle {
-      font-size: 13px;
-      color: #768390;
-      margin-bottom: 20px;
-    }
-    input[type="text"] {
-      width: 100%;
-      padding: 12px;
-      background: rgba(22, 27, 34, 0.8);
-      border: 1px solid #444c56;
-      border-radius: 8px;
-      color: #adbac7;
-      font-size: 14px;
-      text-align: center;
-      margin-bottom: 16px;
-      outline: none;
-    }
-    input[type="text"]:focus {
-      border-color: #58a6ff;
-    }
-    button {
-      width: 100%;
-      padding: 14px;
-      background: #238636;
-      color: #ffffff;
-      border: none;
-      border-radius: 8px;
-      font-size: 16px;
-      font-weight: bold;
-      cursor: pointer;
-      transition: background 0.2s;
-    }
-    button:active {
-      background: #2ea043;
-    }
-    /* রিয়েল-টাইম স্কোর স্টাইল */
-    .score-banner {
-      position: absolute;
-      top: 20px;
-      left: 20px;
-      font-size: 18px;
-      font-weight: bold;
-      color: #adbac7;
-      background: rgba(13, 17, 23, 0.6);
-      padding: 8px 16px;
-      border-radius: 20px;
-      border: 1px solid rgba(240, 246, 252, 0.05);
-    }
-    #scoreVal {
-      color: #f8e3a1;
-    }
-    /* লিডারবোর্ড ডিজাইন */
-    .leaderboard-title {
-      font-size: 14px;
-      font-weight: bold;
-      color: #768390;
-      margin-top: 20px;
-      margin-bottom: 10px;
-      text-align: left;
-      border-bottom: 1px solid rgba(240, 246, 252, 0.1);
-      padding-bottom: 6px;
-    }
-    .leaderboard-entries {
-      max-height: 150px;
-      overflow-y: auto;
-    }
-    .leaderboard-row {
-      display: flex;
-      justify-content: space-between;
-      padding: 6px 0;
-      font-size: 13px;
-      border-bottom: 1px solid rgba(240, 246, 252, 0.03);
-    }
-    .leaderboard-row:last-child {
-      border-bottom: none;
-    }
-    /* গেম ওভার অ্যালার্ট পপআপ */
-    #customAlert {
-      display: none;
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-    }
-    #alertBtn {
-      background: #21262d;
-      border: 1px solid #444c56;
-    }
-    #alertBtn:active {
-      background: #30363d;
-    }
-  </style>
-</head>
-<body>
-
-  <canvas id="gameCanvas"></canvas>
-
-  <div class="ui-container">
-    <div class="score-banner">Score: <span id="scoreVal">0</span></div>
-
-    <div id="menu" class="glass-panel interactive">
-      <h1>Zen Drift</h1>
-      <div class="subtitle">Drift through obstacles & gather stars</div>
-      <input type="text" id="username" placeholder="Enter Player Name" maxlength="15" value="Player 1">
-      <button id="startBtn">START GAME</button>
-      
-      <div class="leaderboard-title">🏆 Top Drift Leaders</div>
-      <div id="leaderboardEntries" class="leaderboard-entries">
+    <!-- ------------------------------------------------------------- HUD -->
+    <div class="hud hidden" id="hud">
+      <div class="panel">
+        <div class="toprow">
+          <span class="level">Lv <b id="lvl">1</b></span>
+          <span class="region" id="region">Greenreach</span>
         </div>
+        <div class="bar hp"><i id="hpFill"></i><span id="hpText">100 / 100</span></div>
+        <div class="bar xp"><i id="xpFill"></i></div>
+        <div class="bar boss hidden" id="bossBar"><i id="bossFill"></i><span>Ember Warden</span></div>
+        <div class="stats">
+          <span>Gold <b id="gold">0</b></span>
+          <span>Potions <b id="potions">1</b></span>
+          <span>Slain <b id="kills">0</b></span>
+        </div>
+      </div>
     </div>
 
-    <div id="customAlert" class="glass-panel interactive">
-      <h1 style="color: #ff7b72;">Game Over</h1>
-      <p id="alertMsg" style="margin: 15px 0; font-size: 16px;"></p>
-      <button id="alertBtn">BACK TO MENU</button>
-    </div>
-  </div>
+    <p class="hint hidden" id="hint"></p>
+    <div class="toasts" id="toasts"></div>
 
-  <script src="game.js"></script>
-</body>
+    <!-- ---------------------------------------------------- touch controls -->
+    <div class="touch hidden" id="touch">
+      <div class="stick" id="stick"><i class="knob" id="knob"></i></div>
+      <div class="buttons">
+        <button class="rbtn attack" id="btnAttack" type="button">Attack</button>
+        <button class="rbtn dodge" id="btnDodge" type="button">Dodge</button>
+        <button class="rbtn potion" id="btnPotion" type="button">Potion</button>
+      </div>
+    </div>
+
+    <!-- ------------------------------------------------------------ title -->
+    <section class="screen" id="screenTitle">
+      <div class="card">
+        <h1>Emberfall</h1>
+        <p class="tag">
+          The Ember Warden has woken in the north-east. Cross the wilds, grow strong, and put it
+          down.
+        </p>
+        <label class="field">
+          <span>Hero name</span>
+          <input id="heroName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Wanderer" />
+        </label>
+        <div class="row">
+          <button class="primary" id="btnNew" type="button">New game</button>
+          <button class="ghost" id="btnContinue" type="button">Continue</button>
+        </div>
+        <div class="controls">
+          <div><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd><span>Move</span></div>
+          <div><kbd>J</kbd> or <kbd>Space</kbd><span>Attack</span></div>
+          <div><kbd>Shift</kbd><span>Dodge roll</span></div>
+          <div><kbd>E</kbd><span>Open chest</span></div>
+          <div><kbd>Q</kbd><span>Drink potion</span></div>
+          <div><kbd>Esc</kbd><span>Pause</span></div>
+        </div>
+        <section class="board">
+          <h2>Hall of Legends</h2>
+          <ol id="legends"><li class="empty">No one has felled the Warden yet</li></ol>
+        </section>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ pause -->
+    <section class="screen hidden" id="screenPause">
+      <div class="card small">
+        <h2 class="kicker">Paused</h2>
+        <div class="saveinfo" id="saveInfo"></div>
+        <div class="row">
+          <button class="primary" id="btnResume" type="button">Resume</button>
+          <button class="ghost" id="btnSave" type="button">Save</button>
+        </div>
+        <button class="ghost wide" id="btnQuit" type="button">Abandon run (back to title)</button>
+        <p class="note">Your progress saves automatically every 15 seconds.</p>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ death -->
+    <section class="screen hidden" id="screenDeath">
+      <div class="card small">
+        <h2 class="kicker dead">You fell</h2>
+        <p class="tag" id="deathText">The wilds keep a quarter of your gold.</p>
+        <button class="primary" id="btnRevive" type="button">Rise again at camp</button>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------- victory -->
+    <section class="screen hidden" id="screenVictory">
+      <div class="card">
+        <h2 class="kicker win">The Warden falls</h2>
+        <p class="tag">Emberfall is quiet again. Your name goes into the Hall of Legends.</p>
+        <div class="summary" id="summary"></div>
+        <p class="status" id="victoryStatus"></p>
+        <div class="row">
+          <button class="primary" id="btnAgain" type="button">Wander again</button>
+          <button class="ghost" id="btnTitle" type="button">Title screen</button>
+        </div>
+        <section class="board">
+          <h2>Hall of Legends</h2>
+          <ol id="legends2"><li class="empty">Be the first</li></ol>
+        </section>
+      </div>
+    </section>
+
+    <p class="stamp">Emberfall <span id="build">v1.0.0</span> · by Kiran Mondal</p>
+
+    <script type="module" src="/main.js?v=1"></script>
+  </body>
 </html>
