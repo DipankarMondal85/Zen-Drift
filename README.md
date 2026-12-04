@@ -1,10 +1,30 @@
-# ZenDrift 🇮🇳
+<p align="center">
+  <img src="docs/logo.png" width="132" alt="ZenDrift logo" />
+</p>
 
-**An open-world action RPG that runs in a browser tab — and as a Telegram Mini App.**
+<h1 align="center">ZenDrift</h1>
 
-[![Play ZenDrift](docs/gameplay.gif)](https://zendrift.quarry.dpdns.org/)
+<p align="center"><strong>An open-world action RPG that runs in a browser tab — and as a Telegram Mini App.</strong></p>
 
-**Play:** <https://zendrift.quarry.dpdns.org/>
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-2.7.0-ff9a5c" />
+  <img alt="licence" src="https://img.shields.io/badge/licence-MIT-6ee08a" />
+  <img alt="python" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" />
+  <img alt="go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" />
+  <img alt="javascript" src="https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?logo=javascript&logoColor=black" />
+  <img alt="postgres" src="https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white" />
+  <img alt="telegram" src="https://img.shields.io/badge/Telegram-Mini%20App-26A5E4?logo=telegram&logoColor=white" />
+</p>
+
+<p align="center">
+  <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/gameplay.gif" alt="ZenDrift gameplay" width="720" /></a>
+</p>
+
+<p align="center">
+  <img src="docs/india-patch.png" width="92" alt="Made in India" />
+</p>
+
+<p align="center"><a href="https://zendrift.quarry.dpdns.org/"><strong>▶ Play ZenDrift</strong></a></p>
 
 ## The pitch
 
@@ -72,7 +92,7 @@ docs/                   screenshots used by this file
 
 MIT © [Kiran Mondal](https://github.com/Kiran-mondal) — see [LICENSE](LICENSE).
 
-Made in India 🇮🇳
+Made in India 🇮🇳 — built and maintained in Kolkata.
 
 - **Security and data handling:** [SECURITY.md](SECURITY.md)
 - **How it is built:** [DESIGN.md](DESIGN.md)
