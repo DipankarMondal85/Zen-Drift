@@ -471,6 +471,11 @@ def test_security_headers_are_present(static_dir):
     assert response.headers["x-content-type-options"] == "nosniff"
     csp = response.headers["content-security-policy"]
     assert "default-src 'self'" in csp and "frame-ancestors" in csp
+    # the game is embedded on the Noval Network site, and inside Telegram
+    assert "https://noval-network.vercel.app" in csp
+    assert "https://web.telegram.org" in csp
+    # X-Frame-Options would override the CSP and block the embed
+    assert "x-frame-options" not in {k.lower() for k in response.headers}
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
 
 

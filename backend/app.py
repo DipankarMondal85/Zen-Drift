@@ -259,7 +259,7 @@ def create_app(
             "img-src 'self' data:; "
             "font-src 'self' data:; "
             "connect-src 'self' ws: wss:; "
-            "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; "
+            "frame-ancestors 'self' https://noval-network.vercel.app https://web.telegram.org https://*.telegram.org; "
             "base-uri 'none'; form-action 'none'; object-src 'none'",
         )
         return response
