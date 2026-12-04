@@ -12,15 +12,28 @@ in the bundled `Caddyfile`; nginx and Traefik work the same way.
 
 ## Option 0 — Vercel (API only, no live push)
 
-The repo ships a Vercel shape as well: `api/index.py` is the same FastAPI app as one
-serverless function, `public/` is served statically by the CDN, and `vercel.json` wires
-`/api/*` to the function.
+`api/index.py` is the same FastAPI app as a single serverless function that serves the game
+files too. Set `DATABASE_URL` in the project's environment variables and push — Vercel
+picks up `vercel.json`.
 
-```bash
-vercel --prod          # or import the repo in the dashboard
+```jsonc
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "api/index.py",
+      "use": "@vercel/python",
+      "config": { "includeFiles": ["backend/**", "public/**"], "maxLambdaSize": "40mb" }
+    }
+  ],
+  "routes": [{ "src": "/(.*)", "dest": "api/index.py" }]
+}
 ```
 
-Set `DATABASE_URL` in the project's environment variables. **Serverless cannot hold a
+That shape is deliberate: the modern `functions` + `rewrites` config failed to build twice
+on this project, while the legacy `builds` + `routes` form — the one the earlier Node
+deployment used — works. `includeFiles` is what puts `backend/` and `public/` inside the
+function bundle; without it the API cannot import the app and the game files 404. **Serverless cannot hold a
 WebSocket**, so `/api/config` reports `realtime: false`, the client never opens a socket,
 and every score goes through `POST /api/legends`. The game plays identically; you only
 lose the live leaderboard push and the sub-millisecond submit.
