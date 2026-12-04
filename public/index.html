@@ -14,6 +14,9 @@
     <meta name="theme-color" content="#0a0d14" />
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
+    <!-- Telegram Mini App SDK. Harmless when opened in a normal browser:
+         the game falls back to the web build. -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body>
     <canvas id="stage" aria-label="Emberfall game world"></canvas>
@@ -123,6 +126,6 @@
 
     <p class="stamp">Emberfall <span id="build">v1.0.0</span> · by Kiran Mondal</p>
 
-    <script type="module" src="/main.js?v=1"></script>
+    <script type="module" src="/main.js?v=2"></script>
   </body>
 </html>

@@ -43,6 +43,17 @@ On a phone: a thumb stick on the left, Attack / Dodge / Potion buttons on the ri
   screen picks up where you left off. Beating the Warden posts your run to the
   Hall of Legends.
 
+## Telegram Mini App
+
+The same URL runs inside Telegram as a Mini App: it loads the official SDK, expands to
+fill the client, matches Telegram's header colour, respects safe-area insets, disables
+vertical swipes, prefills the hero name from the player's Telegram profile, fires
+haptics on swings, level-ups and deaths, and maps the back arrow to the pause menu.
+Outside Telegram every one of those is a silent no-op.
+
+Setup — BotFather, the menu button, and the exact `curl` to attach the game — is in
+[TELEGRAM.md](TELEGRAM.md).
+
 ## Run it locally
 
 ```bash
@@ -89,6 +100,7 @@ public/engine/world.js  Seeded map: regions, props, chests, collision
 public/engine/game.js   Rules: hero, combat, monster AI, loot, XP, boss, save/load
 public/render.js        Canvas rendering: tiles, sprites, effects, minimap
 public/main.js          Input, camera, HUD, screens, autosave
+public/telegram.js      Optional Telegram Mini App bridge (no-ops outside Telegram)
 public/index.html       HUD, title, pause, death and victory screens
 public/style.css        Dark ember-and-moss theme, mobile first
 test/engine.test.mjs    The 22 engine tests
