@@ -15,7 +15,7 @@ The game plays without a database; only the Hall of Legends goes quiet.
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements-dev.txt      # runtime + pytest
-cp .env.example .env                             # edit DATABASE_URL
+# then export DATABASE_URL (the only required setting)
 set -a && . ./.env && set +a
 ```
 

@@ -29,11 +29,37 @@ Phone: thumb stick + three buttons. Portrait and landscape both work.
 | API + files | **Python** · FastAPI | the comfortable place for endpoints |
 | In-game socket | **Go** | 0.5 ms round trip for scores |
 
+## Environment
+
+**One variable is required.** Everything else has a working default.
+
+| Variable | Service | Default | What it does |
+|---|---|---|---|
+| `DATABASE_URL` | both | — | Postgres. **Required** for the Hall of Legends; without it the game still plays. |
+| `WS_PUBLIC_URL` | Python | empty | Socket URL handed to the browser. Empty = same origin `/ws`. |
+| `PORT` | each | 8000 / 8001 | HTTP port. A host injects its own. |
+| `ALLOWED_ORIGINS` | Go | any | Comma-separated origins allowed to open a socket. |
+| `SCORES_PER_MINUTE` | Go | 6 | Scores per socket per minute. |
+| `CACHE_SECONDS` | Python | 2 | Leaderboard read cache. `0` disables. |
+| `READ_PER_MINUTE` | Python | 120 | Leaderboard reads per IP. |
+| `WRITE_PER_MINUTE` | Python | 20 | REST score posts per IP. |
+| `STATIC_DIR` | Python | `public/` | Where the game files live. |
+| `REALTIME_ENABLED` | Vercel | false | Turn on once `WS_PUBLIC_URL` points at a live gateway. |
+
+```bash
+# local: this is the whole .env
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+WS_PUBLIC_URL=ws://localhost:8001/ws
+```
+
+`sslmode` defaults to `require` (Neon, RDS, Supabase) — a local database needs `?sslmode=disable`.
+The two services cannot share one `PORT`, so `make run` gives the gateway its own.
+
 ## Run it
 
 ```bash
 pip install -r backend/requirements-dev.txt
-cp .env.example .env && set -a && . ./.env && set +a
+set -a && . ./.env && set +a     # or export DATABASE_URL by hand
 make run          # → http://localhost:8000
 ```
 

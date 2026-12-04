@@ -94,7 +94,9 @@ Then put nginx or Caddy in front for TLS. Telegram Mini Apps require HTTPS.
 | `CACHE_SECONDS` | backend | `2` | How long the leaderboard read is cached. `0` disables. |
 | `READ_PER_MINUTE` | backend | `120` | Leaderboard reads per IP. |
 | `WRITE_PER_MINUTE` | backend | `20` | REST score posts per IP. |
-| `ALLOWED_ORIGINS` | realtime | `*` | Comma-separated origins allowed to open a socket. |
+| `ALLOWED_ORIGINS` | realtime | `*` | Comma-separated origins allowed to open a socket. Name yours in production. |
+| `REALTIME_ENABLED` | Vercel | `false` | Set `true` once `WS_PUBLIC_URL` points at a live gateway. |
+| `STATIC_DIR` | backend | `public/` | Where the game files live. |
 | `SCORES_PER_MINUTE` | realtime | `6` | Scores per socket per minute. |
 
 ## Notes
