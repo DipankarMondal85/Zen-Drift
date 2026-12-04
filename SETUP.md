@@ -2,63 +2,69 @@
 
 ## 1. Requirements
 
-- **Go 1.23+** to build the server (`go version`)
-- **PostgreSQL 14+** for the Hall of Legends — Neon, Supabase, a local install, or Docker:
+- **Python 3.11+** — the API and the game files
+- **Go 1.23+** — the realtime gateway
+- **PostgreSQL 14+** — Neon, Supabase, a local install, or Docker:
   `docker run -d --name zendrift-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16`
-- **Node 18+** only if you want to run the JavaScript engine tests
+- **Node 18+** — only for the JavaScript engine tests
 
-The game itself needs no database: without `DATABASE_URL` it plays and only the leaderboard
-is disabled.
+The game plays without a database; only the Hall of Legends goes quiet.
 
-## 2. Build and configure
+## 2. Install
 
 ```bash
-cp .env.example .env      # then edit DATABASE_URL
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r backend/requirements-dev.txt      # runtime + pytest
+cp .env.example .env                             # edit DATABASE_URL
 set -a && . ./.env && set +a
-
-make build                # -> ./zendrift, ~10 MB, game embedded
-make run                  # PORT=3000
 ```
 
-Or without make:
+## 3. Run
 
 ```bash
-go build -o zendrift .
-DATABASE_URL="postgresql://…" PORT=3000 ./zendrift
+make run
 ```
 
-SSL defaults to `require`, which is what Neon needs. A local or Docker Postgres usually has
-SSL off — add `?sslmode=disable` to the URL in that case.
+- Python backend → <http://localhost:8000>
+- Go gateway → `ws://localhost:8001/ws`
 
-## 3. Tests
+`make run` sets `WS_PUBLIC_URL=ws://localhost:8001/ws` so the browser knows where the
+socket is. In production that variable stays empty and the client uses `wss://<host>/ws`.
+
+Or run them by hand:
 
 ```bash
-make test         # both suites
-go test ./...     # Go: routes, validation, rate limits, static files
-node --test test/ # JS engine: 22 tests, no dependencies to install
+# terminal 1
+PORT=8001 DATABASE_URL=… ALLOWED_ORIGINS='*' go run ./realtime
+
+# terminal 2
+PORT=8000 WS_PUBLIC_URL=ws://localhost:8001/ws DATABASE_URL=… python backend/main.py
 ```
 
-## 4. Endpoints
+## 4. Tests
 
-| Method | Path | Notes |
+```bash
+make test        # all three
+make test-go     # go test ./realtime/...
+make test-py     # cd backend && pytest -q
+make test-js     # node --test test/
+```
+
+## 5. Endpoints
+
+| Method | Path | Service |
 |---|---|---|
-| `GET` | `/` | Game page |
-| `POST` | `/api/legends` | `{ heroName, level, runSeconds, kills }`, 20/min |
-| `GET` | `/api/legends` | Top 10 runs, 120/min |
-| `GET` | `/api/health` | `{ ok, db }` |
-| `GET` | `/api/version` | Server kind, Go version, uptime |
-
-## 5. Deploying
-
-See [DEPLOY.md](DEPLOY.md) — Docker, Railway, Render, Fly, or a bare server. Vercel is no
-longer a supported target: this repo has no Node function any more.
+| `GET` | `/` | Python (game) |
+| `GET` | `/api/legends` · `POST /api/legends` | Python |
+| `GET` | `/api/config` · `/api/health` · `/api/version` | Python |
+| `GET` | `/ws` · `/healthz` | Go |
 
 ## 6. Tuning
 
-- `public/engine/game.js` — `PLAYER` (speed, attack range, cooldowns), `MONSTERS` (HP,
-  damage, speed, aggro, XP), `BOSS_LEVEL_GATE`.
-- `public/engine/world.js` — `MAP_W`/`MAP_H`, the `REGIONS` table, chest and spawn tables.
-- `main.go` — `PORT`, and the rate limits via `WRITE_PER_MINUTE` / `READ_PER_MINUTE`.
+- `public/engine/game.js` — `PLAYER`, `MONSTERS`, `BOSS_LEVEL_GATE`.
+- `public/engine/world.js` — map size, `REGIONS`, chest and spawn tables.
+- `backend/app.py` — validation, cache TTL, rate limits.
+- `realtime/hub.go` — ping period, queue depth, message size cap.
 
-After changing the engine, run `node --test test/` — it covers the attack arc, the level
-gate, the boss fight, save/load and a 4000-frame fuzz run.
+After changing the engine run `make test-js`; it covers the attack arc, the level gate, the
+boss fight, save/load and a 4000-frame fuzz run.

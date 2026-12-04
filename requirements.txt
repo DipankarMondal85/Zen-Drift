@@ -1,0 +1,2 @@
+fastapi==0.165.1
+psycopg[binary,pool]==3.3.9

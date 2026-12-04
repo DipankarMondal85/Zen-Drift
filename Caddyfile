@@ -1,0 +1,14 @@
+# One origin for everything: the WebSocket goes to the Go gateway, the rest to
+# the Python backend. Caddy handles TLS and WebSocket upgrades itself.
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	@realtime path /ws
+	handle @realtime {
+		reverse_proxy realtime:8080
+	}
+
+	handle {
+		reverse_proxy backend:8080
+	}
+}

@@ -1,0 +1,266 @@
+"""Tests for the Python backend.
+
+Run with:  cd backend && python -m pytest -q
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from backend.app import Entry, Limiter, create_app, validate_entry  # noqa: E402
+from backend.db import normalize_dsn  # noqa: E402
+
+
+# --------------------------------------------------------------------------- #
+# Fake store — the tests never touch Postgres.
+# --------------------------------------------------------------------------- #
+
+class FakeStore:
+    def __init__(self, rows=None, fail_on=None):
+        self.rows = list(rows or [])
+        self.fail_on = fail_on
+        self.saved = []
+        self.next_id = 0
+
+    def ping(self):
+        if self.fail_on == "ping":
+            raise RuntimeError("db down")
+
+    def top(self, limit=10):
+        if self.fail_on == "top":
+            raise RuntimeError("boom")
+        return self.rows[:limit]
+
+    def save(self, entry):
+        if self.fail_on == "save":
+            raise RuntimeError("boom")
+        self.next_id += 1
+        self.saved.append(entry)
+        self.rows.append(entry)
+        return self.next_id
+
+
+@pytest.fixture
+def static_dir(tmp_path):
+    (tmp_path / "index.html").write_text("<!doctype html><title>Zen Drift</title>")
+    (tmp_path / "style.css").write_text("body{margin:0}")
+    (tmp_path / "engine").mkdir()
+    (tmp_path / "engine" / "game.js").write_text("export const x = 1;")
+    return str(tmp_path)
+
+
+def make_client(store=None, static_dir=None, **kwargs):
+    app = create_app(store=store, static_dir=static_dir, **kwargs)
+    return TestClient(app)
+
+
+# --------------------------------------------------------------------------- #
+# Health
+# --------------------------------------------------------------------------- #
+
+def test_health_ok(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "db": True}
+
+
+def test_health_without_database(static_dir):
+    client = make_client(None, static_dir)
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json()["db"] is False
+
+
+def test_health_when_database_is_down(static_dir):
+    client = make_client(FakeStore(fail_on="ping"), static_dir)
+    assert client.get("/api/health").status_code == 503
+
+
+# --------------------------------------------------------------------------- #
+# Legends
+# --------------------------------------------------------------------------- #
+
+def test_list_legends(static_dir):
+    store = FakeStore([Entry("Kiran", 6, 412, 37), Entry("Babai", 3, 620, 12)])
+    response = make_client(store, static_dir).get("/api/legends")
+    assert response.status_code == 200
+    rows = response.json()
+    assert len(rows) == 2
+    assert rows[0] == {"hero_name": "Kiran", "level": 6, "run_seconds": 412, "kills": 37}
+
+
+def test_list_legends_without_database_is_empty(static_dir):
+    response = make_client(None, static_dir).get("/api/legends")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_save_legend(static_dir):
+    store = FakeStore()
+    response = make_client(store, static_dir).post(
+        "/api/legends",
+        json={"heroName": "Kiran", "level": 6, "runSeconds": 412, "kills": 37},
+    )
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert len(store.saved) == 1
+    assert store.saved[0] == Entry("Kiran", 6, 412, 37)
+
+
+def test_save_legend_escapes_markup(static_dir):
+    store = FakeStore()
+    make_client(store, static_dir).post(
+        "/api/legends",
+        json={"heroName": "<script>", "level": 2, "runSeconds": 10, "kills": 1},
+    )
+    assert store.saved[0].hero_name == "&lt;script&gt;"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"level": 2, "runSeconds": 10, "kills": 1},
+        {"heroName": "", "level": 2, "runSeconds": 10, "kills": 1},
+        {"heroName": "this-name-is-way-too-long", "level": 2, "runSeconds": 10, "kills": 1},
+        {"heroName": "A", "level": 0, "runSeconds": 10, "kills": 1},
+        {"heroName": "A", "level": 100, "runSeconds": 10, "kills": 1},
+        {"heroName": "A", "level": 2, "runSeconds": -1, "kills": 1},
+        {"heroName": "A", "level": 2, "runSeconds": 99999, "kills": 1},
+        {"heroName": "A", "level": 2, "runSeconds": 10, "kills": -1},
+        {"heroName": "A", "level": 2.5, "runSeconds": 10, "kills": 1},
+        {"heroName": "A", "level": True, "runSeconds": 10, "kills": 1},
+        {"heroName": "A", "level": 2, "runSeconds": 10, "kills": 1, "cheat": True},
+    ],
+)
+def test_save_legend_rejects_bad_payloads(static_dir, payload):
+    store = FakeStore()
+    response = make_client(store, static_dir).post("/api/legends", json=payload)
+    assert response.status_code == 400, response.text
+    assert store.saved == []
+
+
+def test_save_legend_rejects_broken_json(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    response = client.post(
+        "/api/legends", content=b"nonsense", headers={"content-type": "application/json"}
+    )
+    assert response.status_code == 400
+
+
+def test_save_legend_without_database(static_dir):
+    response = make_client(None, static_dir).post(
+        "/api/legends",
+        json={"heroName": "A", "level": 2, "runSeconds": 10, "kills": 1},
+    )
+    assert response.status_code == 503
+
+
+def test_rate_limit_stops_the_third_write(static_dir):
+    client = make_client(FakeStore(), static_dir, write_per_minute=2)
+    payload = {"heroName": "A", "level": 2, "runSeconds": 10, "kills": 1}
+    assert client.post("/api/legends", json=payload).status_code == 200
+    assert client.post("/api/legends", json=payload).status_code == 200
+    assert client.post("/api/legends", json=payload).status_code == 429
+
+
+# --------------------------------------------------------------------------- #
+# Routing and static files
+# --------------------------------------------------------------------------- #
+
+def test_unknown_api_path_is_json_404(static_dir):
+    response = make_client(FakeStore(), static_dir).get("/api/nope")
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("application/json")
+
+
+def test_config_exposes_the_websocket_url(static_dir):
+    body = make_client(FakeStore(), static_dir, ws_url="wss://example.test/ws").get(
+        "/api/config"
+    ).json()
+    assert body["wsUrl"] == "wss://example.test/ws"
+    assert body["realtime"] is True
+
+
+def test_config_reports_no_realtime_on_serverless(static_dir):
+    body = make_client(FakeStore(), static_dir, realtime=False).get("/api/config").json()
+    assert body["realtime"] is False
+
+
+def test_version_reports_python(static_dir):
+    body = make_client(FakeStore(), static_dir).get("/api/version").json()
+    assert body["server"] == "python-fastapi"
+    assert body["storage"] == "postgres"
+
+
+def test_static_files(static_dir):
+    client = make_client(FakeStore(), static_dir)
+
+    index = client.get("/")
+    assert index.status_code == 200
+    assert "Zen Drift" in index.text
+    assert index.headers["cache-control"] == "no-cache"
+
+    css = client.get("/style.css")
+    assert css.status_code == 200
+    assert css.headers["cache-control"].startswith("public")
+
+    nested = client.get("/engine/game.js")
+    assert nested.status_code == 200
+    assert "export const" in nested.text
+
+    assert client.get("/missing.js").status_code == 404
+
+
+def test_deep_link_boots_the_game(static_dir):
+    response = make_client(FakeStore(), static_dir).get("/play/now")
+    assert response.status_code == 200
+    assert "Zen Drift" in response.text
+
+
+# --------------------------------------------------------------------------- #
+# Units
+# --------------------------------------------------------------------------- #
+
+def test_validate_entry_units():
+    entry, problem = validate_entry("  Kiran  ", 5, 300, 20)
+    assert problem == "" and entry == Entry("Kiran", 5, 300, 20)
+
+    entry, _ = validate_entry("<b>Kiran</b>", 5, 300, 20)
+    assert entry.hero_name == "&lt;b&gt;Kiran&lt;/b&gt;"
+
+    entry, _ = validate_entry("Ki\u0000ran", 5, 300, 20)
+    assert entry.hero_name == "Kiran"
+
+    assert validate_entry(None, 5, 300, 20)[0] is None
+    assert validate_entry("A", "5", 300, 20)[0] is None
+
+
+def test_limiter_window_resets():
+    limiter = Limiter(limit=2, period=0.05)
+    assert limiter.allow("ip") and limiter.allow("ip")
+    assert not limiter.allow("ip")
+    import time as _time
+
+    _time.sleep(0.06)
+    assert limiter.allow("ip")
+    assert limiter.allow("other")
+
+
+def test_normalize_dsn():
+    assert normalize_dsn("postgres://u:p@h:5432/db") == "postgres://u:p@h:5432/db?sslmode=require"
+    assert normalize_dsn("postgresql://u:p@h/db?sslmode=disable") == "postgresql://u:p@h/db?sslmode=disable"
+    assert (
+        normalize_dsn("postgres://u:p@h/db?uselibpqcompat=true&sslmode=disable")
+        == "postgres://u:p@h/db?sslmode=disable"
+    )
+    assert normalize_dsn("host=localhost dbname=zen") == "host=localhost dbname=zen"
+    with pytest.raises(ValueError):
+        normalize_dsn("")

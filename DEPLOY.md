@@ -1,86 +1,95 @@
 # Deploying Zen Drift
 
-The app is a **single Go binary** with the whole game embedded in it. No Node runtime, no
-`node_modules`, no static file upload — one process serves the game and the API.
+Two services, one origin:
 
-```
-go build -trimpath -ldflags="-s -w" -o zendrift .   # ~10 MB, no dependencies
-DATABASE_URL=postgres://… PORT=8080 ./zendrift
-```
+| Service | Language | Port | Role |
+|---|---|---|---|
+| `backend` | Python / FastAPI | 8080 | game files, REST API, read cache |
+| `realtime` | Go | 8080 | WebSocket gateway: score in, leaderboard out |
 
-Without `DATABASE_URL` the game still plays; only the Hall of Legends is disabled.
+A reverse proxy puts them behind one HTTPS origin and routes `/ws` to Go. Caddy does that
+in the bundled `Caddyfile`; nginx and Traefik work the same way.
 
-## Option A — Docker (works on Railway, Render, Fly, a VPS, anything)
+## Option 0 — Vercel (API only, no live push)
 
-```bash
-docker build -t zen-drift .
-docker run -p 8080:8080 \
-  -e DATABASE_URL="postgresql://user:pass@host/db?sslmode=require" \
-  zen-drift
-```
-
-Open <http://localhost:8080>.
-
-## Option B — Railway
-
-1. **New Project → Deploy from GitHub repo** → pick `Zen-Drift`.
-2. Railway detects the `Dockerfile` and builds it.
-3. Add the variable `DATABASE_URL` (Neon connection string, keep `?sslmode=require`).
-4. **Settings → Networking → Generate Domain**. Railway injects `PORT` itself.
-5. Health check path: `/api/health` — it answers `{"ok":true,"db":true}` when the
-   database is reachable.
-
-## Option C — Render
-
-- **New → Web Service** → repo → *Runtime: Docker*.
-- Env var `DATABASE_URL`, health check `/api/health`, port `8080`.
-
-## Option D — Fly.io
+The repo ships a Vercel shape as well: `api/index.py` is the same FastAPI app as one
+serverless function, `public/` is served statically by the CDN, and `vercel.json` wires
+`/api/*` to the function.
 
 ```bash
-fly launch --no-deploy --dockerfile Dockerfile
-fly secrets set DATABASE_URL="postgres://…?sslmode=require"
-fly deploy
+vercel --prod          # or import the repo in the dashboard
 ```
 
-## Option E — a plain server
+Set `DATABASE_URL` in the project's environment variables. **Serverless cannot hold a
+WebSocket**, so `/api/config` reports `realtime: false`, the client never opens a socket,
+and every score goes through `POST /api/legends`. The game plays identically; you only
+lose the live leaderboard push and the sub-millisecond submit.
+
+To get the fast path too, add the Go gateway on any small host and set
+`WS_PUBLIC_URL=wss://rt.example.com/ws` on the Vercel project — the client picks it up
+from `/api/config` and starts using it automatically.
+
+## Option A — docker compose (full stack, one command)
 
 ```bash
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o zendrift .
-scp zendrift user@host:/srv/zen-drift/
-ssh user@host 'cd /srv/zen-drift && DATABASE_URL=… PORT=8080 ./zendrift'
+DATABASE_URL="postgresql://user:pass@host/db?sslmode=require" \
+SITE_ADDRESS="zendrift.example.com" \
+docker compose up --build -d
 ```
 
-Put nginx or Caddy in front for TLS — Telegram Mini Apps require HTTPS.
+- Caddy gets a certificate for `SITE_ADDRESS` automatically (needs ports 80 and 443).
+- For local use leave `SITE_ADDRESS` unset — Caddy serves plain HTTP on `localhost:80`.
+- The client finds the socket through `/api/config`; with `WS_PUBLIC_URL` empty it uses
+  `wss://<host>/ws`, which Caddy forwards to the gateway.
 
-## What about Vercel?
+## Option B — two services on a platform (Railway, Render, Fly)
 
-This repo no longer has a Node function, so **Vercel is not a supported target any more**.
-The previous Vercel deployment stays online as-is (frozen at its last build) until you
-point the domain at the new host:
+Create both as separate services from this repo:
 
-1. Deploy the binary somewhere above and give it a domain.
-2. In Vercel, remove the custom domain from the project (Settings → Domains).
-3. Add that domain to the new host and point DNS at it.
+1. **backend** — Dockerfile `backend/Dockerfile`, env `DATABASE_URL`, health check
+   `/api/health`.
+2. **realtime** — Dockerfile `realtime/Dockerfile`, env `DATABASE_URL` and
+   `ALLOWED_ORIGINS=https://your-domain`, health check `/healthz`.
+3. Put both behind one domain with `/ws` → realtime and everything else → backend.
+   - Railway: add a custom domain to the backend and a path-based rule, or front both with
+     a small Caddy service.
+   - Render: use a single Caddy service (Option A) or Render's rewrite rules.
+4. If the socket has to live on its own host, set `WS_PUBLIC_URL=wss://rt.example.com/ws`
+   on the backend — the client reads it from `/api/config`.
 
-If you would rather stay on Vercel, the alternative is Vercel's Go function runtime
-(`api/*.go` + `public/` served statically), which is a different shape from this binary —
-say so and it can be added as a second entrypoint.
+## Option C — one server, both binaries
+
+```bash
+# Go gateway
+go build -trimpath -ldflags="-s -w" -o zendrift-realtime ./realtime
+PORT=8081 DATABASE_URL=… ./zendrift-realtime &
+
+# Python backend
+pip install -r backend/requirements.txt
+PORT=8080 DATABASE_URL=… WS_PUBLIC_URL=ws://127.0.0.1:8081/ws python backend/main.py &
+```
+
+Then put nginx or Caddy in front for TLS. Telegram Mini Apps require HTTPS.
 
 ## Environment variables
 
-| Name | Default | Meaning |
-|---|---|---|
-| `DATABASE_URL` | — | Postgres connection string. `sslmode` defaults to `require`. |
-| `PORT` | `3000` | HTTP port. |
-| `WRITE_PER_MINUTE` | `20` | Score submissions allowed per IP per minute. |
-| `READ_PER_MINUTE` | `120` | Leaderboard reads allowed per IP per minute. |
+| Name | Service | Default | Meaning |
+|---|---|---|---|
+| `DATABASE_URL` | both | — | Postgres. `sslmode` defaults to `require`. |
+| `PORT` | both | 8000 / 8080 | HTTP port. |
+| `WS_PUBLIC_URL` | backend | empty | Socket URL handed to the client. Empty = same origin `/ws`. |
+| `CACHE_SECONDS` | backend | `2` | How long the leaderboard read is cached. `0` disables. |
+| `READ_PER_MINUTE` | backend | `120` | Leaderboard reads per IP. |
+| `WRITE_PER_MINUTE` | backend | `20` | REST score posts per IP. |
+| `ALLOWED_ORIGINS` | realtime | `*` | Comma-separated origins allowed to open a socket. |
+| `SCORES_PER_MINUTE` | realtime | `6` | Scores per socket per minute. |
 
 ## Notes
 
-- The schema (`legends`) is created on startup, and again automatically if the first
-  attempt failed — no migration step.
-- `lib/pq` is vendored under `third_party/` so the build needs no module proxy. To use the
-  public proxy instead, delete the `replace` line in `go.mod` and `third_party/`, then run
-  `go mod tidy`.
-- Graceful shutdown on `SIGTERM` (Railway, Render and Fly all send it).
+- The `legends` table is created on first use by both services — no migration step, and it
+  is safe for both to create it.
+- The gateway shuts down gracefully on `SIGTERM`; Caddy keeps serving during a restart and
+  the client reconnects with exponential backoff.
+- `lib/pq` is vendored in `third_party/`, so the Go build needs no module proxy.
+- **Vercel is not a target any more** — this repo has no Node function. Deploy the two
+  services above and point the domain at them.

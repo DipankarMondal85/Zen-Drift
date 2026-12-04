@@ -1,0 +1,317 @@
+"""Zen Drift — Python backend.
+
+Owns the HTTP side of the game: the static files, the Hall of Legends REST API
+and the runtime config the client needs to find the realtime gateway.
+
+The in-game fast path lives in the Go gateway (realtime/); this service is the
+one that survives a restart of that gateway, serves the game itself, and is the
+source of truth for reads.
+"""
+
+from __future__ import annotations
+
+import html
+import os
+import time
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Any, Iterable
+
+from fastapi import FastAPI, Request
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+MAX_BODY_BYTES = 8 * 1024
+TOP_LIMIT = 10
+SERVER_NAME = "python-fastapi"
+VERSION = "2.1.0"
+
+STARTED_AT = time.time()
+
+
+# --------------------------------------------------------------------------- #
+# Validation — mirrors the Go gateway so both paths reject the same payloads.
+# --------------------------------------------------------------------------- #
+
+@dataclass(frozen=True)
+class Entry:
+    hero_name: str
+    level: int
+    run_seconds: int
+    kills: int
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "hero_name": self.hero_name,
+            "level": self.level,
+            "run_seconds": self.run_seconds,
+            "kills": self.kills,
+        }
+
+
+def validate_entry(
+    hero_name: Any, level: Any, run_seconds: Any, kills: Any
+) -> tuple[Entry | None, str]:
+    """Return (entry, "") or (None, reason). Same rules as the Go service."""
+    if not isinstance(hero_name, str):
+        return None, "Hero name must be 1-16 characters"
+
+    cleaned = "".join(
+        ch for ch in hero_name.strip() if unicodedata.category(ch) != "Cc"
+    )
+    if not 1 <= len(cleaned) <= 16:
+        return None, "Hero name must be 1-16 characters"
+
+    # bool is a subclass of int in Python; a JSON true must not count as 1.
+    for value in (level, run_seconds, kills):
+        if isinstance(value, bool) or not isinstance(value, int):
+            return None, "Invalid payload structure"
+
+    if not 1 <= level <= 99:
+        return None, "Invalid level"
+    if not 0 <= run_seconds <= 86400:
+        return None, "Invalid run time"
+    if not 0 <= kills <= 100000:
+        return None, "Invalid kill count"
+
+    return Entry(html.escape(cleaned), level, run_seconds, kills), ""
+
+
+# --------------------------------------------------------------------------- #
+# Rate limiting — a fixed window per client IP, same shape as the Go limiter.
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class _Window:
+    count: int
+    reset: float
+
+
+@dataclass
+class Limiter:
+    limit: int
+    period: float
+    hits: dict[str, _Window] = field(default_factory=dict)
+    last_sweep: float = field(default_factory=time.monotonic)
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        if now - self.last_sweep >= self.period:
+            self.hits = {k: w for k, w in self.hits.items() if w.reset > now}
+            self.last_sweep = now
+
+        window = self.hits.get(key)
+        if window is None or now >= window.reset:
+            self.hits[key] = _Window(1, now + self.period)
+            return True
+        if window.count >= self.limit:
+            return False
+        window.count += 1
+        return True
+
+
+class CachedStore:
+    """Wraps a store and remembers the top list briefly.
+
+    The Hall of Legends is read on every title screen and after every run, but
+    it only changes when somebody wins. A two-second cache turns the read path
+    into a dictionary lookup, and a write invalidates it immediately, so nobody
+    ever sees a stale list after their own run.
+    """
+
+    def __init__(self, store: Any, ttl: float = 2.0) -> None:
+        self.store = store
+        self.ttl = ttl
+        self._rows: list[Entry] | None = None
+        self._at = 0.0
+
+    def ping(self) -> None:
+        self.store.ping()
+
+    def top(self, limit: int = 10) -> list[Entry]:
+        now = time.monotonic()
+        if self._rows is not None and now - self._at < self.ttl:
+            return self._rows[:limit]
+        rows = self.store.top(limit)
+        self._rows = rows
+        self._at = now
+        return rows
+
+    def save(self, entry: Entry) -> int:
+        new_id = self.store.save(entry)
+        self._rows = None  # the next read goes to the database
+        return new_id
+
+    def close(self) -> None:
+        self.store.close()
+
+
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    real_ip = request.headers.get("x-real-ip")
+    if real_ip:
+        return real_ip.strip()
+    return request.client.host if request.client else "unknown"
+
+
+# --------------------------------------------------------------------------- #
+# App
+# --------------------------------------------------------------------------- #
+
+def create_app(
+    *,
+    store: Any = None,
+    static_dir: str | None = None,
+    ws_url: str = "",
+    read_per_minute: int = 120,
+    write_per_minute: int = 20,
+    realtime: bool = True,
+) -> FastAPI:
+    app = FastAPI(
+        title="Zen Drift API",
+        version=VERSION,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    app.state.store = store
+    app.state.ws_url = ws_url
+    app.state.realtime = realtime
+    app.state.reads = Limiter(read_per_minute, 60.0)
+    app.state.writes = Limiter(write_per_minute, 60.0)
+
+    def store_of() -> Any:
+        return app.state.store
+
+    def json_error(status: int, message: str) -> JSONResponse:
+        return JSONResponse({"error": message}, status_code=status)
+
+    # ------------------------------------------------------------- API -----
+
+    @app.get("/api/health")
+    def health() -> JSONResponse:
+        current = store_of()
+        if current is None:
+            return JSONResponse(
+                {"ok": False, "db": False, "reason": "DATABASE_URL missing"},
+                status_code=503,
+            )
+        try:
+            current.ping()
+        except Exception as exc:  # noqa: BLE001 - the reason goes to the client
+            return JSONResponse(
+                {"ok": False, "db": False, "reason": str(exc)}, status_code=503
+            )
+        return JSONResponse({"ok": True, "db": True})
+
+    @app.get("/api/version")
+    def version() -> JSONResponse:
+        return JSONResponse(
+            {
+                "server": SERVER_NAME,
+                "version": VERSION,
+                "uptime_seconds": round(time.time() - STARTED_AT, 1),
+                "storage": "postgres" if store_of() is not None else "none",
+            }
+        )
+
+    @app.get("/api/config")
+    def config() -> JSONResponse:
+        # wsUrl is where the Go gateway lives; `realtime` tells the client
+        # whether to bother opening a socket at all (serverless cannot hold one).
+        return JSONResponse(
+            {
+                "wsUrl": app.state.ws_url,
+                "realtime": bool(app.state.realtime),
+                "version": VERSION,
+            }
+        )
+
+    @app.get("/api/legends")
+    def list_legends(request: Request) -> JSONResponse:
+        if not app.state.reads.allow(client_ip(request)):
+            return json_error(429, "Rate limit exceeded.")
+        current = store_of()
+        if current is None:
+            return JSONResponse([])
+        try:
+            rows = current.top(TOP_LIMIT)
+        except Exception:  # noqa: BLE001
+            return json_error(500, "Internal server error")
+        return JSONResponse([row.as_dict() for row in rows])
+
+    @app.post("/api/legends")
+    async def save_legend(request: Request) -> JSONResponse:
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests, please slow down.")
+        current = store_of()
+        if current is None:
+            return json_error(503, "Hall of Legends is not configured")
+
+        raw = await request.body()
+        if len(raw) > MAX_BODY_BYTES:
+            return json_error(400, "Invalid payload structure")
+
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001 - malformed JSON
+            return json_error(400, "Invalid payload structure")
+        if not isinstance(payload, dict):
+            return json_error(400, "Invalid payload structure")
+
+        allowed = {"heroName", "level", "runSeconds", "kills"}
+        if set(payload) - allowed:
+            return json_error(400, "Invalid payload structure")
+
+        entry, problem = validate_entry(
+            payload.get("heroName"),
+            payload.get("level"),
+            payload.get("runSeconds"),
+            payload.get("kills"),
+        )
+        if entry is None:
+            return json_error(400, problem)
+
+        try:
+            new_id = current.save(entry)
+        except Exception:  # noqa: BLE001
+            return json_error(500, "Internal server error")
+        return JSONResponse({"success": True, "id": new_id})
+
+    @app.get("/api/{rest:path}")
+    def unknown_api(rest: str) -> JSONResponse:
+        return json_error(404, "Not found")
+
+    # ---------------------------------------------------------- static -----
+
+    directory = static_dir or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "public"
+    )
+    if os.path.isdir(directory):
+        app.mount("/", GameStatic(directory=directory, html=True), name="game")
+
+    return app
+
+
+class GameStatic(StaticFiles):
+    """Static files with cache headers that suit a game build."""
+
+    async def get_response(self, path: str, scope: Any) -> Any:  # type: ignore[override]
+        try:
+            response = await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            # A deep link with no file extension boots the game instead of 404.
+            if exc.status_code == 404 and "." not in path.rsplit("/", 1)[-1]:
+                response = await super().get_response("index.html", scope)
+            else:
+                raise
+        if path.endswith(".html") or path in ("", "."):
+            response.headers["cache-control"] = "no-cache"
+        else:
+            response.headers["cache-control"] = "public, max-age=86400"
+        response.headers["x-content-type-options"] = "nosniff"
+        return response

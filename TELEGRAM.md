@@ -61,7 +61,15 @@ Open the bot on a phone, tap the menu button, and play. Things worth checking:
 - Your Telegram first name is prefilled in **Hero name**.
 - Swinging and taking a hit buzz the phone.
 
-## 5. Notes and limits
+## 5. The socket inside Telegram
+
+The mini app opens `wss://<host>/ws` on the same origin, so nothing extra is needed when
+Caddy fronts both services. If the gateway lives on its own host, set
+`WS_PUBLIC_URL=wss://rt.example.com/ws` on the Python backend — the client reads it from
+`/api/config`. Telegram's webview allows WebSockets on HTTPS pages; the connection is
+re-established automatically if the client suspends the app.
+
+## 6. Notes and limits
 
 - **No initData validation.** The hero name is taken from the client and the Hall of
   Legends accepts any name. Adding real validation needs the bot token on the server
