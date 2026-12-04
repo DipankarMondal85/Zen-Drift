@@ -35,6 +35,7 @@
 - **One boss.** Three phases. The gate opens at level 4.
 - **Real combat.** Sword arcs, dodge i-frames, knockback, damage numbers.
 - **Zero assets.** Every tile and sprite is drawn in code.
+- **One hero per account.** Name and hero are chosen once at the door; the hero is fixed, the name changes once a month.
 - **Progress follows you.** Saved on the device; inside Telegram, saved to your account.
 
 ## Controls

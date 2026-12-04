@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 import re
 import time
 import unicodedata
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
@@ -56,6 +58,16 @@ class Entry:
             "run_seconds": self.run_seconds,
             "kills": self.kills,
         }
+
+
+def clean_hero_name(raw: Any) -> tuple[str | None, str]:
+    """Trim, drop control characters, cap at 16, escape for storage."""
+    if not isinstance(raw, str):
+        return None, "Name must be 1-16 characters"
+    cleaned = "".join(ch for ch in raw.strip() if unicodedata.category(ch) != "Cc")
+    if not 1 <= len(cleaned) <= 16:
+        return None, "Name must be 1-16 characters"
+    return html.escape(cleaned), ""
 
 
 def validate_entry(
@@ -156,6 +168,15 @@ class CachedStore:
 
     def store_save(self, player_id: str, state: dict) -> None:
         self.store.store_save(player_id, state)
+
+    def load_profile(self, player_id: str) -> dict | None:
+        return self.store.load_profile(player_id)
+
+    def create_profile(self, player_id: str, hero_name: str, gender: str) -> bool:
+        return self.store.create_profile(player_id, hero_name, gender)
+
+    def rename_profile(self, player_id: str, hero_name: str) -> bool:
+        return self.store.rename_profile(player_id, hero_name)
 
     def close(self) -> None:
         self.store.close()
@@ -347,6 +368,119 @@ def create_app(
         except InitDataError as exc:
             return json_error(401, f"Telegram verification failed: {exc}")
         return JSONResponse({"verified": True, "playerId": player, "version": VERSION})
+
+    # ---- account / character -------------------------------------------
+    # One character per account. The name and the hero are set once; the name
+    # can be changed again after a month, the hero cannot be changed at all.
+
+    RENAME_COOLDOWN_DAYS = 30
+
+    def profile_payload(player_id: str, profile: dict) -> dict:
+        changed = profile.get("name_changed_at")
+        if changed is None:
+            can_rename, wait_days = True, 0
+        else:
+            elapsed = (datetime.now(timezone.utc) - changed).total_seconds()
+            wait = RENAME_COOLDOWN_DAYS * 86400 - elapsed
+            can_rename = wait <= 0
+            wait_days = max(0, math.ceil(wait / 86400))
+        return {
+            "playerId": player_id,
+            "exists": True,
+            "name": profile["hero_name"],
+            "gender": profile["gender"],
+            "canRename": can_rename,
+            "renameInDays": wait_days,
+        }
+
+    @app.get("/api/profile/{player_id}")
+    def get_profile(player_id: str, request: Request) -> JSONResponse:
+        if not SAVE_ID.match(player_id):
+            return json_error(400, "Invalid player id")
+        denied = check_owner(player_id, request)
+        if denied is not None:
+            return denied
+        current = store_of()
+        if current is None:
+            return JSONResponse({"playerId": player_id, "exists": False, "offline": True})
+        if not app.state.reads.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            profile = current.load_profile(player_id)
+        except DatabaseUnavailable:
+            return json_error(503, "Profile storage is unreachable right now")
+        if profile is None:
+            return JSONResponse({"playerId": player_id, "exists": False})
+        return JSONResponse(profile_payload(player_id, profile))
+
+    @app.post("/api/profile/{player_id}")
+    async def create_profile(player_id: str, request: Request) -> JSONResponse:
+        if not SAVE_ID.match(player_id):
+            return json_error(400, "Invalid player id")
+        denied = check_owner(player_id, request)
+        if denied is not None:
+            return denied
+        current = store_of()
+        if current is None:
+            return json_error(503, "Profiles are not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            body = json.loads(await request.body() or b"{}")
+        except Exception:  # noqa: BLE001
+            return json_error(400, "Invalid JSON body")
+        name, problem = clean_hero_name(body.get("name"))
+        if problem:
+            return json_error(400, problem)
+        gender = "f" if body.get("gender") == "f" else "m"
+        try:
+            created = current.create_profile(player_id, name, gender)
+        except DatabaseUnavailable:
+            return json_error(503, "Profile storage is unreachable right now")
+        if not created:
+            return json_error(409, "This account already has a character")
+        return JSONResponse(
+            {"playerId": player_id, "exists": True, "name": name, "gender": gender,
+             "canRename": True, "renameInDays": 0},
+            status_code=201,
+        )
+
+    @app.patch("/api/profile/{player_id}")
+    async def rename_profile(player_id: str, request: Request) -> JSONResponse:
+        if not SAVE_ID.match(player_id):
+            return json_error(400, "Invalid player id")
+        denied = check_owner(player_id, request)
+        if denied is not None:
+            return denied
+        current = store_of()
+        if current is None:
+            return json_error(503, "Profiles are not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            body = json.loads(await request.body() or b"{}")
+        except Exception:  # noqa: BLE001
+            return json_error(400, "Invalid JSON body")
+        name, problem = clean_hero_name(body.get("name"))
+        if problem:
+            return json_error(400, problem)
+        try:
+            profile = current.load_profile(player_id)
+            if profile is None:
+                return json_error(404, "No character on this account yet")
+            state = profile_payload(player_id, profile)
+            if not state["canRename"]:
+                return json_error(
+                    429, f"Name can change again in {state['renameInDays']} day(s)"
+                )
+            current.rename_profile(player_id, name)
+        except DatabaseUnavailable:
+            return json_error(503, "Profile storage is unreachable right now")
+        return JSONResponse(
+            {"playerId": player_id, "exists": True, "name": name,
+             "gender": profile["gender"], "canRename": False,
+             "renameInDays": RENAME_COOLDOWN_DAYS}
+        )
 
     # ---- progress saves ------------------------------------------------
     # One row per player. `tg:<telegram id>` inside Telegram, `dev:<uuid>` in a

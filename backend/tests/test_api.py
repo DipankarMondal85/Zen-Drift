@@ -29,6 +29,32 @@ from backend.db import normalize_dsn  # noqa: E402
 # --------------------------------------------------------------------------- #
 
 class FakeStore:
+    def load_profile(self, player_id):
+        return self.profiles.get(player_id)
+
+    def create_profile(self, player_id, hero_name, gender):
+        if player_id in self.profiles:
+            return False
+        from datetime import datetime, timezone
+
+        self.profiles[player_id] = {
+            "hero_name": hero_name,
+            "gender": gender,
+            "created_at": datetime.now(timezone.utc),
+            "name_changed_at": None,
+        }
+        return True
+
+    def rename_profile(self, player_id, hero_name):
+        from datetime import datetime, timezone
+
+        row = self.profiles.get(player_id)
+        if row is None:
+            return False
+        row["hero_name"] = hero_name
+        row["name_changed_at"] = datetime.now(timezone.utc)
+        return True
+
     def load_save(self, player_id):
         return self.saves.get(player_id)
 
@@ -37,6 +63,7 @@ class FakeStore:
 
     def __init__(self, rows=None, fail_on=None):
         self.saves = {}
+        self.profiles = {}
         self.rows = list(rows or [])
         self.fail_on = fail_on
         self.saved = []
@@ -445,3 +472,61 @@ def test_security_headers_are_present(static_dir):
     csp = response.headers["content-security-policy"]
     assert "default-src 'self'" in csp and "frame-ancestors" in csp
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+
+
+# --------------------------------------------------------------------------- #
+# One character per account
+# --------------------------------------------------------------------------- #
+
+def test_a_new_account_has_no_character(static_dir):
+    body = make_client(FakeStore(), static_dir).get("/api/profile/dev:abc").json()
+    assert body["exists"] is False
+
+
+def test_creating_a_character_and_reading_it_back(static_dir):
+    client = make_client(FakeStore(), static_dir)
+
+    created = client.post("/api/profile/dev:abc", json={"name": "Kiran", "gender": "f"})
+    assert created.status_code == 201
+    assert created.json()["gender"] == "f"
+
+    again = client.post("/api/profile/dev:abc", json={"name": "Someone else"})
+    assert again.status_code == 409, "a second character must be refused"
+
+    profile = client.get("/api/profile/dev:abc").json()
+    assert profile["exists"] is True
+    assert profile["name"] == "Kiran"
+    assert profile["gender"] == "f"
+    assert profile["canRename"] is True
+
+
+def test_a_name_can_change_once_a_month(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    client.post("/api/profile/dev:abc", json={"name": "Kiran"})
+
+    first = client.patch("/api/profile/dev:abc", json={"name": "Kiron"})
+    assert first.status_code == 200
+    assert first.json()["name"] == "Kiron"
+    assert first.json()["canRename"] is False
+
+    second = client.patch("/api/profile/dev:abc", json={"name": "Kiran again"})
+    assert second.status_code == 429
+    assert "day" in second.json()["error"]
+
+    assert client.get("/api/profile/dev:abc").json()["name"] == "Kiron"
+
+
+def test_profile_names_are_validated_and_escaped(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    assert client.post("/api/profile/dev:abc", json={"name": ""}).status_code == 400
+    assert client.post("/api/profile/dev:abc", json={"name": "x" * 40}).status_code == 400
+    made = client.post("/api/profile/dev:abc", json={"name": "<b>Bo</b>"})
+    assert made.status_code == 201
+    assert made.json()["name"] == "&lt;b&gt;Bo&lt;/b&gt;"
+
+
+def test_a_telegram_profile_needs_proof(static_dir):
+    client = make_client(FakeStore(), static_dir, bot_token=TOKEN)
+    assert client.get("/api/profile/tg:42").status_code == 401
+    ok = client.get("/api/profile/tg:42", headers={"x-telegram-init-data": signed(42)})
+    assert ok.status_code == 200

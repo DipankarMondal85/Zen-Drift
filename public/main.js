@@ -44,6 +44,17 @@ const el = {
   btnLayoutReset: document.getElementById('btnLayoutReset'),
   heroName: document.getElementById('heroName'),
   build: document.getElementById('build'),
+  createName: document.getElementById('createName'),
+  createStatus: document.getElementById('createStatus'),
+  btnCreate: document.getElementById('btnCreate'),
+  lobbyName: document.getElementById('lobbyName'),
+  lobbyDetail: document.getElementById('lobbyDetail'),
+  lobbyAvatar: document.getElementById('lobbyAvatar'),
+  btnRename: document.getElementById('btnRename'),
+  renameRow: document.getElementById('renameRow'),
+  renameName: document.getElementById('renameName'),
+  btnRenameSave: document.getElementById('btnRenameSave'),
+  renameStatus: document.getElementById('renameStatus'),
   bagListWeapons: document.getElementById('bagWeapons'),
   bagListOutfits: document.getElementById('bagOutfits'),
   btnBag: document.getElementById('btnBag'),
@@ -56,6 +67,7 @@ const el = {
   summary: document.getElementById('summary'),
   victoryStatus: document.getElementById('victoryStatus'),
   screens: {
+    create: document.getElementById('screenCreate'),
     bag: document.getElementById('screenBag'),
     title: document.getElementById('screenTitle'),
     pause: document.getElementById('screenPause'),
@@ -66,10 +78,12 @@ const el = {
 
 el.build.textContent = `${VERSION} · ${BUILT}`;
 
-// Inside Telegram the player already has a name — use it unless they set one.
+// Inside Telegram the player already has a name — offer it when they create
+// their character. The name input lives on the create screen now.
 const tgUser = telegram.user();
-el.heroName.value =
+const suggestedName =
   localStorage.getItem(NAME_KEY) || localStorage.getItem(OLD_NAME_KEY) || tgUser?.name || '';
+if (suggestedName) el.createName.value = suggestedName.slice(0, 16);
 
 let game = null;
 let running = false;
@@ -398,7 +412,11 @@ function showScreen(name) {
 }
 
 function heroName() {
-  return (el.heroName.value || '').trim().slice(0, 16) || 'Wanderer';
+  return (profile && profile.name) || 'Wanderer';
+}
+
+function heroGender() {
+  return profile && profile.gender === 'f' ? 'f' : 'm';
 }
 
 function readSave() {
@@ -506,39 +524,198 @@ function writeSave() {
   }
 }
 
-let gender = 'm';
-try {
-  gender = localStorage.getItem(GENDER_KEY) === 'f' ? 'f' : 'm';
-} catch {
-  /* private mode */
+/* ------------------------------------------------------- account, lobby ---
+   One character per account. The hero is fixed at creation; the name can
+   change once a month (the server enforces it). If the backend is unreachable
+   the character is kept locally, so the game never becomes unplayable. */
+
+const LOCAL_PROFILE_KEY = 'zendrift_profile_v1';
+let profile = null;
+let createGender = 'm';
+
+function readLocalProfile() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_PROFILE_KEY) || 'null');
+  } catch {
+    return null;
+  }
 }
 
-function paintGender() {
-  document.querySelectorAll('#genderPick .seg-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.gender === gender);
-  });
+function writeLocalProfile(value) {
+  try {
+    localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(value));
+  } catch {
+    /* private mode */
+  }
 }
 
-document.querySelectorAll('#genderPick .seg-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    gender = btn.dataset.gender === 'f' ? 'f' : 'm';
+async function fetchProfile() {
+  const id = playerId();
+  if (!id) return null;
+  try {
+    const res = await fetch(`/api/profile/${id}`, { headers: authHeaders(), cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+function paintLobby() {
+  const name = heroName();
+  el.lobbyName.textContent = name;
+  el.lobbyAvatar.textContent = name.slice(0, 1).toUpperCase();
+  const save = readSave();
+  const level = save && save.player ? save.player.level : 1;
+  const gold = save && save.player ? save.player.gold : 0;
+  el.lobbyDetail.textContent = `${heroGender() === 'f' ? 'Female' : 'Male'} · level ${level} · ${gold} gold`;
+  const canRename = !profile || profile.canRename !== false;
+  el.btnRename.disabled = !canRename;
+  el.btnRename.textContent = canRename
+    ? 'Rename'
+    : `Rename in ${profile.renameInDays || 30}d`;
+}
+
+function showLobby() {
+  paintLobby();
+  refreshTitle();
+  showScreen('title');
+}
+
+async function bootAccount() {
+  const remote = await fetchProfile();
+  if (remote && remote.exists) {
+    profile = remote;
+    writeLocalProfile(profile);
+    showLobby();
+    return;
+  }
+  if (remote && remote.exists === false) {
+    showScreen('create');
+    return;
+  }
+  // No backend answer: keep playing with a local character.
+  const local = readLocalProfile();
+  if (local) {
+    profile = local;
+    showLobby();
+  } else {
+    showScreen('create');
+  }
+}
+
+async function createCharacter() {
+  const name = (el.createName.value || '').trim().slice(0, 16);
+  if (!name) {
+    el.createStatus.textContent = 'Pick a name first.';
+    return;
+  }
+  el.btnCreate.disabled = true;
+  el.createStatus.textContent = 'Creating…';
+  const id = playerId();
+  let problem = '';
+  if (id) {
     try {
-      localStorage.setItem(GENDER_KEY, gender);
+      const res = await fetch(`/api/profile/${id}`, {
+        method: 'POST',
+        headers: authHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ name, gender: createGender }),
+      });
+      if (!res.ok && res.status !== 409) {
+        const body = await res.json().catch(() => ({}));
+        problem = body.error || 'Could not create the hero.';
+      }
+      if (res.status === 409) {
+        // Already made on another device: use it.
+        const existing = await fetchProfile();
+        if (existing && existing.exists) {
+          profile = existing;
+          writeLocalProfile(profile);
+          el.btnCreate.disabled = false;
+          el.createStatus.textContent = '';
+          showLobby();
+          return;
+        }
+      }
     } catch {
-      /* ignore */
+      /* offline: fall through and keep it local */
     }
-    paintGender();
-    // Switching hero mid-menu should be visible on the run that starts next.
-    if (game && game.player) game.player.gender = gender;
+  }
+  el.btnCreate.disabled = false;
+  if (problem) {
+    el.createStatus.textContent = problem;
+    return;
+  }
+  profile = { exists: true, name, gender: createGender, canRename: true, renameInDays: 0 };
+  writeLocalProfile(profile);
+  el.createStatus.textContent = '';
+  showLobby();
+}
+
+async function saveRename() {
+  const name = (el.renameName.value || '').trim().slice(0, 16);
+  if (!name) {
+    el.renameStatus.textContent = 'Pick a name first.';
+    return;
+  }
+  const id = playerId();
+  if (id) {
+    try {
+      const res = await fetch(`/api/profile/${id}`, {
+        method: 'PATCH',
+        headers: authHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify({ name }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        el.renameStatus.textContent = body.error || 'Could not rename.';
+        return;
+      }
+      profile = {
+        exists: true,
+        name: body.name,
+        gender: body.gender,
+        canRename: body.canRename,
+        renameInDays: body.renameInDays,
+      };
+    } catch {
+      profile = { ...profile, name, canRename: false, renameInDays: 30 };
+    }
+  } else {
+    profile = { ...profile, name, canRename: false, renameInDays: 30 };
+  }
+  writeLocalProfile(profile);
+  el.renameStatus.textContent = '';
+  el.renameRow.classList.add('hidden');
+  paintLobby();
+  toast('Name changed');
+}
+
+document.querySelectorAll('#createGender .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    createGender = btn.dataset.gender === 'f' ? 'f' : 'm';
+    document.querySelectorAll('#createGender .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.gender === createGender);
+    });
   });
 });
-paintGender();
+
+el.btnCreate.addEventListener('click', createCharacter);
+el.btnRename.addEventListener('click', () => {
+  if (el.btnRename.disabled) return;
+  el.renameRow.classList.toggle('hidden');
+  if (!el.renameRow.classList.contains('hidden')) {
+    el.renameName.value = heroName();
+    el.renameName.focus();
+  }
+});
+el.btnRenameSave.addEventListener('click', saveRename);
 
 function startGame(save = null) {
   localStorage.setItem(NAME_KEY, heroName());
   const seed = save ? save.seed : (Date.now() % 900000) + 1013;
   const savedGender = save && save.player && save.player.gender;
-  game = createGame({ seed, save, gender: savedGender || gender });
+  game = createGame({ seed, save, gender: savedGender || heroGender() });
   running = true;
   paused = false;
   victorySent = false;
@@ -963,8 +1140,7 @@ telegram.init({
   onResize: () => renderer.resize(),
 });
 telegram.setBackVisible(false);
-refreshTitle();
-showScreen('title');
+bootAccount();
 checkBuild();
 
 // Open the realtime channel: config comes from the Python backend, and the

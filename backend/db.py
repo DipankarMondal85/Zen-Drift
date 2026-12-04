@@ -31,6 +31,16 @@ CREATE TABLE IF NOT EXISTS saves (
 );
 """
 
+PROFILES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS profiles (
+    player_id       TEXT PRIMARY KEY,
+    hero_name       TEXT NOT NULL,
+    gender          TEXT NOT NULL DEFAULT 'm',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    name_changed_at TIMESTAMPTZ
+);
+"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS legends (
     id SERIAL PRIMARY KEY,
@@ -119,6 +129,53 @@ class LazyStore:
     def ping(self) -> None:
         self._call("ping")
 
+    def load_profile(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                SELECT hero_name, gender, created_at, name_changed_at
+                FROM profiles WHERE player_id = %s
+                """,
+                (player_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "hero_name": row[0],
+            "gender": row[1],
+            "created_at": row[2],
+            "name_changed_at": row[3],
+        }
+
+    def create_profile(self, player_id: str, hero_name: str, gender: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO profiles (player_id, hero_name, gender)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (player_id) DO NOTHING
+                RETURNING player_id
+                """,
+                (player_id, hero_name, gender),
+            ).fetchone()
+        return row is not None
+
+    def rename_profile(self, player_id: str, hero_name: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                UPDATE profiles
+                SET hero_name = %s, name_changed_at = now()
+                WHERE player_id = %s
+                RETURNING player_id
+                """,
+                (hero_name, player_id),
+            ).fetchone()
+        return row is not None
+
     def load_save(self, player_id: str) -> dict | None:
         self._ensure_schema()
         with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
@@ -146,8 +203,64 @@ class LazyStore:
     def save(self, entry: Entry) -> int:
         return self._call("save", entry, retry=False)
 
+    def load_profile(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                SELECT hero_name, gender, created_at, name_changed_at
+                FROM profiles WHERE player_id = %s
+                """,
+                (player_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "hero_name": row[0],
+            "gender": row[1],
+            "created_at": row[2],
+            "name_changed_at": row[3],
+        }
+
+    def create_profile(self, player_id: str, hero_name: str, gender: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO profiles (player_id, hero_name, gender)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (player_id) DO NOTHING
+                RETURNING player_id
+                """,
+                (player_id, hero_name, gender),
+            ).fetchone()
+        return row is not None
+
+    def rename_profile(self, player_id: str, hero_name: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                UPDATE profiles
+                SET hero_name = %s, name_changed_at = now()
+                WHERE player_id = %s
+                RETURNING player_id
+                """,
+                (hero_name, player_id),
+            ).fetchone()
+        return row is not None
+
     def load_save(self, player_id: str) -> dict | None:
         return self._call("load_save", player_id)
+
+    def load_profile(self, player_id: str) -> dict | None:
+        return self._call("load_profile", player_id)
+
+    def create_profile(self, player_id: str, hero_name: str, gender: str) -> bool:
+        return self._call("create_profile", player_id, hero_name, gender, retry=False)
+
+    def rename_profile(self, player_id: str, hero_name: str) -> bool:
+        return self._call("rename_profile", player_id, hero_name, retry=False)
 
     def store_save(self, player_id: str, state: dict) -> None:
         return self._call("store_save", player_id, state, retry=False)
@@ -213,6 +326,7 @@ class PostgresStore:
             with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
                 conn.execute(SCHEMA)
                 conn.execute(SAVES_SCHEMA)
+                conn.execute(PROFILES_SCHEMA)
                 conn.commit()
             self._schema_ready = True
 
@@ -222,6 +336,53 @@ class PostgresStore:
         with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
             conn.execute("SELECT 1")
         self._ensure_schema()
+
+    def load_profile(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                SELECT hero_name, gender, created_at, name_changed_at
+                FROM profiles WHERE player_id = %s
+                """,
+                (player_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "hero_name": row[0],
+            "gender": row[1],
+            "created_at": row[2],
+            "name_changed_at": row[3],
+        }
+
+    def create_profile(self, player_id: str, hero_name: str, gender: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO profiles (player_id, hero_name, gender)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (player_id) DO NOTHING
+                RETURNING player_id
+                """,
+                (player_id, hero_name, gender),
+            ).fetchone()
+        return row is not None
+
+    def rename_profile(self, player_id: str, hero_name: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                UPDATE profiles
+                SET hero_name = %s, name_changed_at = now()
+                WHERE player_id = %s
+                RETURNING player_id
+                """,
+                (hero_name, player_id),
+            ).fetchone()
+        return row is not None
 
     def load_save(self, player_id: str) -> dict | None:
         self._ensure_schema()
