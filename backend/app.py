@@ -196,7 +196,7 @@ def create_app(
     app.state.store = store
     app.state.ws_url = ws_url
     app.state.realtime = realtime
-    app.state.bot_token = (bot_token or "").strip()
+    app.state.bot_token = (bot_token or "").strip().strip('"').strip("'").strip()
     app.state.reads = Limiter(read_per_minute, 60.0)
     app.state.writes = Limiter(write_per_minute, 60.0)
 
@@ -263,6 +263,10 @@ def create_app(
                 "wsUrl": app.state.ws_url,
                 "realtime": bool(app.state.realtime),
                 "telegramVerified": bool(app.state.bot_token),
+                "telegramToken": {
+                    "present": bool(app.state.bot_token),
+                    "looksValid": bool(re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", app.state.bot_token or "")),
+                },
                 "version": VERSION,
             }
         )
