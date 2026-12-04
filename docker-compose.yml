@@ -1,0 +1,46 @@
+# Zen Drift: Python backend + Go realtime gateway behind one origin.
+#   DATABASE_URL=postgres://… docker compose up --build
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      # Empty means "same origin": the client connects to wss://<host>/ws,
+      # which the edge routes to the realtime service.
+      WS_PUBLIC_URL: ${WS_PUBLIC_URL:-}
+      PORT: "8080"
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  realtime:
+    build:
+      context: .
+      dockerfile: realtime/Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-*}
+      PORT: "8080"
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  edge:
+    image: caddy:2-alpine
+    depends_on:
+      - backend
+      - realtime
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    restart: unless-stopped
+
+volumes:
+  caddy_data:

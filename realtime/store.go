@@ -1,4 +1,4 @@
-package api
+package main
 
 import (
 	"context"
@@ -24,9 +24,8 @@ type Entry struct {
 	Kills      int    `json:"kills"`
 }
 
-// Store is the persistence boundary. The tests use a fake; production uses
-// Postgres. Keeping it an interface is what lets the HTTP layer be tested with
-// no database at all.
+// Store is the persistence boundary: the WebSocket gateway is tested against a
+// fake, production uses Postgres.
 type Store interface {
 	Ping(ctx context.Context) error
 	Top(ctx context.Context, limit int) ([]Entry, error)

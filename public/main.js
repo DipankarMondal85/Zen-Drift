@@ -3,8 +3,9 @@
 import { createGame, step, serialize, revive } from '/engine/game.js';
 import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
+import { createLive } from '/live.js';
 
-const VERSION = 'v1.3.0';
+const VERSION = 'v2.1.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
@@ -18,6 +19,7 @@ const el = {
   hud: document.getElementById('hud'),
   lvl: document.getElementById('lvl'),
   region: document.getElementById('region'),
+  live: document.getElementById('live'),
   hpFill: document.getElementById('hpFill'),
   hpText: document.getElementById('hpText'),
   xpFill: document.getElementById('xpFill'),
@@ -59,6 +61,7 @@ let paused = false;
 let last = 0;
 let saveTimer = 0;
 let victorySent = false;
+let live = null;
 
 const camera = { x: 0, y: 0 };
 const keys = new Set();
@@ -284,19 +287,15 @@ function toast(text, kind = '') {
 
 /* -------------------------------------------------------- hall of legends */
 
-async function loadLegends() {
-  try {
-    const res = await fetch('/api/legends');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rows = await res.json();
-    for (const list of [el.legends, el.legends2]) {
-      if (!list) continue;
-      list.innerHTML = '';
-      if (!Array.isArray(rows) || rows.length === 0) {
-        list.innerHTML = '<li class="empty">No one has felled the Warden yet</li>';
-        continue;
-      }
-      rows.slice(0, 8).forEach((row, i) => {
+function renderLegends(rows) {
+  for (const list of [el.legends, el.legends2]) {
+    if (!list) continue;
+    list.innerHTML = '';
+    if (!Array.isArray(rows) || rows.length === 0) {
+      list.innerHTML = '<li class="empty">No one has felled the Warden yet</li>';
+      continue;
+    }
+    rows.slice(0, 8).forEach((row, i) => {
         const li = document.createElement('li');
         const rank = document.createElement('span');
         rank.className = 'rank';
@@ -307,10 +306,17 @@ async function loadLegends() {
         const pts = document.createElement('span');
         pts.className = 'pts';
         pts.textContent = `Lv ${row.level} · ${formatTime(row.run_seconds)}`;
-        li.append(rank, who, pts);
-        list.append(li);
-      });
-    }
+      li.append(rank, who, pts);
+      list.append(li);
+    });
+  }
+}
+
+async function loadLegends() {
+  try {
+    const res = await fetch('/api/legends');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    renderLegends(await res.json());
   } catch {
     for (const list of [el.legends, el.legends2]) {
       if (!list) continue;
@@ -330,6 +336,18 @@ async function submitVictory() {
   };
   el.victoryStatus.textContent = 'Inscribing your name…';
   el.victoryStatus.classList.remove('bad');
+
+  // Fast path: the socket is already open, so the score is one frame away.
+  if (live && live.isLive()) {
+    try {
+      await live.sendScore(payload);
+      el.victoryStatus.textContent = 'Your name is in the Hall of Legends.';
+      return; // the gateway broadcasts the new list to everyone, us included
+    } catch {
+      /* fall through to the REST endpoint */
+    }
+  }
+
   try {
     const res = await fetch('/api/legends', {
       method: 'POST',
@@ -521,6 +539,7 @@ window.addEventListener('resize', () => renderer.resize());
 /* -------------------------------------------------------------------- boot */
 
 renderer.resize();
+startLive();
 telegram.init({
   onBack: () => {
     if (running) togglePause();
@@ -531,6 +550,33 @@ telegram.init({
 telegram.setBackVisible(false);
 refreshTitle();
 showScreen('title');
+
+// Open the realtime channel: config comes from the Python backend, and the
+// client falls back to a same-origin /ws when the deployment proxies it.
+async function startLive() {
+  let wsUrl = '';
+  try {
+    const res = await fetch('/api/config');
+    if (res.ok) wsUrl = (await res.json()).wsUrl || '';
+  } catch {
+    /* config is optional: fall back to same-origin */
+  }
+  if (!wsUrl) {
+    const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    wsUrl = `${scheme}://${window.location.host}/ws`;
+  }
+
+  live = createLive({
+    url: wsUrl,
+    onStatus: (state) => {
+      el.live.classList.toggle('on', state === 'live');
+      el.live.title = state === 'live' ? 'Realtime: connected' : 'Realtime: offline';
+    },
+    onLeaderboard: (rows) => renderLegends(rows),
+    onError: () => {},
+  });
+  live.connect();
+}
 
 // A quiet world behind the title screen.
 game = createGame({ seed: 5150 });
@@ -543,6 +589,9 @@ requestAnimationFrame(frame);
 // without touching gameplay code.
 window.__zendrift = {
   telegram,
+  get live() {
+    return live;
+  },
   get state() {
     return game;
   },

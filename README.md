@@ -4,9 +4,13 @@ A browser action RPG with an open world, real-time swordplay and a boss waiting 
 of it. Walk five regions of a 96×72 tile world, fight five kinds of monster where you meet
 them, level up, loot chests, and take on the Ember Warden.
 
-**Hybrid on purpose:** the game engine is JavaScript (Canvas, no framework, no build step),
-the server is Go (one static binary with the whole game embedded), and Postgres holds the
-Hall of Legends.
+**Hybrid on purpose — three languages, each doing what it is best at:**
+
+| Layer | Language | Why |
+|---|---|---|
+| Game engine + UI | **JavaScript** (Canvas, no framework) | it has to run in the browser, and it is DOM-free so the same code is unit-tested under Node |
+| HTTP API + game files | **Python** (FastAPI) | the productive place for endpoints, validation, static files and the read cache |
+| In-game fast path | **Go** (WebSocket gateway, one static binary) | a run is submitted over an already-open socket and the new leaderboard is pushed to every player in under a millisecond |
 
 | World | Fighting | Boss |
 |---|---|---|
@@ -23,119 +27,141 @@ Hall of Legends.
 | `Q` | Drink a potion (+45 HP) |
 | `Esc` | Pause (also saves) |
 
-On a phone: a thumb stick on the left, Attack / Dodge / Potion buttons on the right.
-
-**Both orientations work.** Portrait gives a tall view; landscape widens the world and
-shrinks the chrome — compact HUD, smaller thumb controls, a two-column title card that
-fits above the fold, and the minimap steps aside so nothing sits under your thumb.
-
-| Portrait | Landscape |
-|---|---|
-| ![Portrait](docs/screenshot-mobile.png) | ![Landscape](docs/screenshot-landscape.png) |
+On a phone: a thumb stick on the left, Attack / Dodge / Potion buttons on the right. Both
+orientations work — landscape widens the world and shrinks the chrome.
 
 ### The rules
 
-- One continuous world, five regions: **Greenreach** (plains), **Whisperwood** (forest),
-  **Sunken Marsh**, **Ashen Ruins** and **Ember Reach** — plus Mirror Lake and the arena.
+- Five regions: **Greenreach** (plains), **Whisperwood** (forest), **Sunken Marsh**,
+  **Ashen Ruins**, **Ember Reach** — plus Mirror Lake and the arena.
 - Five monsters: Mire Slime (hops at you), Grey Wolf (chases, then dashes), Bone Archer
-  (keeps its distance and shoots), Stone Golem (slow, telegraphed slam), Marsh Wraith
-  (blinks and is untouchable while it fades).
-- Killing a monster gives XP and drops gold; sometimes a potion. Levels give **+20 max HP,
-  +2 attack**, and a little healing.
-- One chest per region: gold, potions, and two permanent upgrades.
-- The arena gate is sealed until **level 4**. Inside, the Ember Warden fights in three
-  phases: charges, ember bursts, and summons wraiths as it burns down.
-- Death costs a quarter of your gold and puts you back at camp with 60% health.
-- Progress saves automatically every 15 seconds and on pause. Beating the Warden posts your
-  run to the Hall of Legends.
-
-## Run it locally
-
-Needs Go 1.23+ (and Node 18+ only if you want to run the engine tests).
-
-```bash
-git clone https://github.com/Kiran-mondal/Zen-Drift.git
-cd Zen-Drift
-cp .env.example .env          # put your PostgreSQL URL in DATABASE_URL
-set -a && . ./.env && set +a
-make run                      # builds ./zendrift and serves http://localhost:3000
-```
-
-`make build` alone produces a single ~10 MB binary with the game inside it. Full deployment
-options (Docker, Railway, Render, Fly, a bare VPS) are in [DEPLOY.md](DEPLOY.md).
+  (kites and shoots), Stone Golem (telegraphed slam), Marsh Wraith (blinks, untouchable
+  while fading).
+- Kills give XP and gold; levels give **+20 max HP, +2 attack**. One chest per region, two
+  of them with permanent upgrades.
+- The arena gate opens at **level 4**. The Ember Warden fights in three phases.
+- Death costs a quarter of your gold. Progress autosaves every 15 seconds.
+- Beating the Warden posts your run to the Hall of Legends — over the socket.
 
 ## Architecture
 
 ```
-browser ──HTTP──> Go binary ──sql──> PostgreSQL
-   │                 │
-   │                 └─ embeds public/ at compile time (//go:embed)
-   └─ game engine: pure JS modules, unit tested under Node
+                    ┌──────────────────────────────┐
+   browser ──HTTP──▶│ Python / FastAPI   :8000     │──┐
+      │             │ static files · REST · cache  │  │
+      │             └──────────────────────────────┘  │
+      │                                               ├──▶ PostgreSQL
+      └──WebSocket─▶┌──────────────────────────────┐  │
+                    │ Go gateway         :8080     │──┘
+                    │ score in · broadcast out     │
+                    └──────────────────────────────┘
 ```
 
-Why this split:
+**Why the socket.** Finishing a run over HTTPS means a new TCP connection, a TLS
+handshake and a cold serverless invocation before the score lands. Over the socket the
+player is already connected, the score is one frame away, and the gateway can push the
+updated list to everyone else — no polling, no refresh.
 
-- **Game → JavaScript.** It has to run in the browser, and the engine is DOM-free so the
-  same code runs under `node --test`.
-- **Server → Go.** It is three endpoints and a static file server: a single binary starts in
-  milliseconds, has no runtime to patch, and holds a small, flat memory footprint.
-- **Data → Postgres.** The leaderboard is the only shared state.
+Measured on one 2-core box against the same Postgres:
 
-Measured on the same 2-core box, same database, 3000 requests at 50 concurrent:
+| | Node + Express (old) | Python + FastAPI | Go gateway |
+|---|---|---|---|
+| `GET /api/legends` | 121 req/s | **136 req/s** (2 s read cache) | — |
+| `GET /` (static) | 125 req/s | 55 req/s | — |
+| Score submit | new HTTPS request each time | same | **14 ms over an open socket** |
+| Round-trip ping | — | — | **p50 0.52 ms** |
+| Memory (RSS) | 115 MB | 107 MB | 16.5 MB |
 
-| | Node + Express | Go |
-|---|---|---|
-| `GET /api/legends` | 121 req/s | 207 req/s |
-| `GET /` (static) | 125 req/s | 343 req/s |
-| Memory (RSS) | 115 MB | 16.5 MB |
-| Artefact | `node_modules` + Node runtime | one 9.6 MB binary |
+Read those as ratios from a small sandbox, not as your hosting. The Python API is the
+comfortable place to add endpoints; the Go gateway is the one that has to be fast.
 
-The absolute numbers are a small sandbox, not a benchmark of your hosting; the ratios and
-the memory figure are what carry over.
+### Realtime protocol
+
+JSON over one WebSocket per player (`/ws`). Client → server: `hello`, `ping`, `score`.
+Server → client: `leaderboard`, `saved`, `pong`, `error`.
+
+```jsonc
+// client, when a run ends
+{ "type": "score", "heroName": "Kiran", "level": 7, "runSeconds": 301, "kills": 22 }
+// server
+{ "type": "saved", "id": 42 }
+{ "type": "leaderboard", "rows": [ { "hero_name": "Kiran", "level": 7, "run_seconds": 301, "kills": 22 } ] }
+```
+
+Both paths validate identically (name 1–16 characters, level 1–99, run ≤ 24 h, kills ≤
+100 000) and rate-limit per IP. If the socket is down the client silently falls back to
+`POST /api/legends`, so a run is never lost.
+
+## Run it locally
+
+Needs Python 3.11+, Go 1.23+, and Postgres (Node 18+ only for the engine tests).
+
+```bash
+git clone https://github.com/Kiran-mondal/Zen-Drift.git
+cd Zen-Drift
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r backend/requirements-dev.txt
+cp .env.example .env          # put your PostgreSQL URL in DATABASE_URL
+set -a && . ./.env && set +a
+
+make run    # Python on :8000, Go gateway on :8001
+```
+
+Open <http://localhost:8000>. The whole stack in one command with a single origin is
+`docker compose up --build` — see [DEPLOY.md](DEPLOY.md).
 
 ## Tests
 
 ```bash
-make test        # Go handler tests + JavaScript engine tests
-go test ./...    # API: routes, validation, rate limits, static files, DSN handling
-node --test test/  # engine: world, collision, combat, AI, boss, save/load (22 tests)
+make test        # all three suites
+make test-go     # Go: frame codec, handshake, hub, protocol, validation (13 tests)
+make test-py     # Python: routes, validation, limits, static, cache (29 tests)
+make test-js     # JavaScript engine: world, combat, AI, boss, save/load (22 tests)
 ```
 
 ## API
 
-| Method | Path | Notes |
-|---|---|---|
-| `GET` | `/` | The game (embedded) |
-| `POST` | `/api/legends` | `{ heroName, level, runSeconds, kills }`, 20/min per IP |
-| `GET` | `/api/legends` | Top 10 by run time, 120/min per IP |
-| `GET` | `/api/health` | `{ ok, db }` |
-| `GET` | `/api/version` | Server kind, Go version, uptime |
+| Method | Path | Served by | Notes |
+|---|---|---|---|
+| `GET` | `/` | Python | The game (embedded in the image) |
+| `GET` | `/api/legends` | Python | Top 10, 2 s cache, 120/min per IP |
+| `POST` | `/api/legends` | Python | REST fallback, 20/min per IP |
+| `GET` | `/api/config` | Python | `{ wsUrl }` — where the socket lives |
+| `GET` | `/api/health` | Python | `{ ok, db }` |
+| `GET` | `/api/version` | Python | Server, version, uptime |
+| `GET` | `/ws` | Go | WebSocket: `hello`, `ping`, `score` |
+| `GET` | `/healthz` | Go | `{ ok, db, clients }` |
 
 ## Telegram Mini App
 
-The same URL runs inside Telegram: the SDK is loaded, the app expands to fill the client,
-colours and safe-area insets are matched, vertical swipes are disabled, the hero name is
-prefilled from the Telegram profile, haptics fire on swings and level-ups, and the back
-arrow opens the pause menu. Outside Telegram every one of those is a silent no-op.
-
-Setup — BotFather, the menu button, and the exact `curl` — is in [TELEGRAM.md](TELEGRAM.md).
+The same URL runs inside Telegram: SDK loaded, app expanded, safe areas respected,
+vertical swipes off, hero name from the Telegram profile, haptics on swings and level-ups,
+back arrow → pause. Setup is in [TELEGRAM.md](TELEGRAM.md).
 
 ## Project layout
 
 ```
-main.go                 entrypoint: embed public/, serve, graceful shutdown
-internal/api/api.go     routes, static handler, JSON, logging, security headers
-internal/api/legends.go Postgres store + input validation
-internal/api/limiter.go per-IP rate limiter
-internal/api/*_test.go  handler and unit tests
-public/engine/world.js  seeded map, regions, props, chests, collision
-public/engine/game.js   combat, monster AI, loot, XP, boss, save/load
-public/render.js        canvas rendering, effects, minimap
-public/main.js          input, camera, HUD, screens, autosave
-public/telegram.js      optional Telegram bridge (no-ops outside Telegram)
-test/engine.test.mjs    the JavaScript engine tests
-third_party/libpq/      vendored Postgres driver (zero dependencies)
-Dockerfile, Makefile, DEPLOY.md
+backend/            Python API
+  app.py              routes, validation, limiter, static files, read cache
+  db.py               psycopg pool, schema, queries
+  main.py             entrypoint
+  tests/              pytest suite
+realtime/           Go gateway
+  main.go             config, routes, graceful shutdown
+  ws.go               RFC 6455 handshake + frame codec (no dependency)
+  hub.go              clients, queues, broadcast
+  protocol.go         wire messages
+  store.go            Postgres store + validation
+public/             the game
+  engine/world.js     seeded map, regions, props, chests, collision
+  engine/game.js      combat, monster AI, loot, XP, boss, save/load
+  render.js           canvas rendering, effects, minimap
+  main.js             input, camera, HUD, screens, autosave
+  live.js             WebSocket client with REST fallback
+  telegram.js         Telegram bridge (no-ops outside Telegram)
+test/               JavaScript engine tests
+third_party/libpq/  vendored Postgres driver (zero dependencies)
+docker-compose.yml, Caddyfile, Makefile, DEPLOY.md
 ```
 
 ## License

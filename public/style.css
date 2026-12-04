@@ -78,6 +78,33 @@ body {
   font-size: 13px;
 }
 
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(150, 163, 189, 0.55);
+}
+
+.live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(150, 163, 189, 0.5);
+}
+
+.live.on {
+  color: var(--hp);
+}
+
+.live.on::before {
+  background: var(--hp);
+  box-shadow: 0 0 6px rgba(110, 224, 138, 0.85);
+}
+
 .toprow .region {
   color: #bcd0f0;
   overflow: hidden;

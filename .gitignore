@@ -1,10 +1,16 @@
-# Go build output
+# Build output
+/zendrift-realtime
 /zendrift
 /zendrift.exe
 
-# Node: only the engine tests need it, and they have no dependencies
-node_modules/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
 
+node_modules/
 .env
 *.log
 .DS_Store
