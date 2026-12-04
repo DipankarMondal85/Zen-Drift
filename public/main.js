@@ -1,13 +1,15 @@
-// Emberfall — boot, input, camera, HUD and screen flow.
+// Zen Drift — boot, input, camera, HUD and screen flow.
 
 import { createGame, step, serialize, revive } from '/engine/game.js';
 import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 
-const VERSION = 'v1.1.0';
+const VERSION = 'v1.2.0';
 const BUILT = '2026-12-04';
-const SAVE_KEY = 'emberfall_save_v1';
-const NAME_KEY = 'emberfall_hero';
+const SAVE_KEY = 'zendrift_save_v1';
+const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
+const NAME_KEY = 'zendrift_hero';
+const OLD_NAME_KEY = 'emberfall_hero';
 
 const canvas = document.getElementById('stage');
 const renderer = createRenderer(canvas);
@@ -48,7 +50,8 @@ el.build.textContent = `${VERSION} · ${BUILT}`;
 
 // Inside Telegram the player already has a name — use it unless they set one.
 const tgUser = telegram.user();
-el.heroName.value = localStorage.getItem(NAME_KEY) || tgUser?.name || '';
+el.heroName.value =
+  localStorage.getItem(NAME_KEY) || localStorage.getItem(OLD_NAME_KEY) || tgUser?.name || '';
 
 let game = null;
 let running = false;
@@ -204,6 +207,11 @@ function heroName() {
 
 function readSave() {
   try {
+    // Saves made before the rename still load, once.
+    if (!localStorage.getItem(SAVE_KEY) && localStorage.getItem(OLD_SAVE_KEY)) {
+      localStorage.setItem(SAVE_KEY, localStorage.getItem(OLD_SAVE_KEY));
+      localStorage.removeItem(OLD_SAVE_KEY);
+    }
     const raw = localStorage.getItem(SAVE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
@@ -533,7 +541,7 @@ requestAnimationFrame(frame);
 
 // Test hook: lets an automated browser check read state and drive the game
 // without touching gameplay code.
-window.__ember = {
+window.__zendrift = {
   telegram,
   get state() {
     return game;

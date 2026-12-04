@@ -1,4 +1,4 @@
-// Emberfall — Express app: static game files plus the Hall of Legends API.
+// Zen Drift — Express app: static game files plus the Hall of Legends API.
 //
 // This module only builds the app; it never calls listen(). Vercel runs it as a
 // serverless function (see vercel.json) and server.js runs it locally.

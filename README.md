@@ -1,4 +1,4 @@
-# Emberfall
+# Zen Drift
 
 A browser action RPG with an open world, real-time swordplay and a boss waiting at the
 end of it. Walk five regions of a hand-built 96×72 tile world, fight five kinds of

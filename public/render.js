@@ -1,4 +1,4 @@
-// Emberfall — canvas renderer. Everything is drawn procedurally: no image
+// Zen Drift — canvas renderer. Everything is drawn procedurally: no image
 // assets, no sprite sheets, nothing to download.
 
 import { TILE, T, MAP_W, MAP_H } from './engine/world.js';

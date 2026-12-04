@@ -1,6 +1,6 @@
-# Running Emberfall as a Telegram Mini App
+# Running Zen Drift as a Telegram Mini App
 
-Emberfall is a web game first, and a Telegram Mini App second — the same URL works in
+Zen Drift is a web game first, and a Telegram Mini App second — the same URL works in
 both. Inside Telegram it additionally:
 
 - loads the official `telegram-web-app.js` SDK,
@@ -39,15 +39,15 @@ https://zendrift.quarry.dpdns.org/
 ```bash
 curl -X POST "https://api.telegram.org/bot<YOUR_TOKEN>/setChatMenuButton" \
   -H "Content-Type: application/json" \
-  -d '{"menu_button":{"type":"web_app","text":"Play Emberfall","web_app":{"url":"https://zendrift.quarry.dpdns.org/"}}}'
+  -d '{"menu_button":{"type":"web_app","text":"Play Zen Drift","web_app":{"url":"https://zendrift.quarry.dpdns.org/"}}}'
 ```
 
-Open your bot in Telegram and the blue **Play Emberfall** button sits next to the message
+Open your bot in Telegram and the blue **Play Zen Drift** button sits next to the message
 box.
 
 **Option B — a proper Mini App entry in BotFather:**
 
-1. `/newapp` → choose your bot → title `Emberfall` → description → upload a 640×360
+1. `/newapp` → choose your bot → title `Zen Drift` → description → upload a 640×360
    screenshot → paste the HTTPS URL.
 2. `/myapps` → your app → **Set menu button**, or use the `t.me/<bot>/<app>` short link.
 

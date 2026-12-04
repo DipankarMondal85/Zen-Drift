@@ -1,4 +1,4 @@
-// Emberfall — game rules: the hero, real-time combat, monster AI, loot,
+// Zen Drift — game rules: the hero, real-time combat, monster AI, loot,
 // levelling, the boss and save/load.
 //
 // No DOM access in this file. The browser renderer and the Node tests both
@@ -197,7 +197,7 @@ function killMonster(state, monster) {
     state.bossDefeated = true;
     state.bossActive = false;
     state.phase = 'victory';
-    addEvent(state, 'victory', 'The Ember Warden falls. Emberfall is free.');
+    addEvent(state, 'victory', 'The Ember Warden falls. The wilds are free.');
   } else {
     addEvent(state, 'kill', `${monster.name} slain`);
   }

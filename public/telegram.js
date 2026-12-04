@@ -1,4 +1,4 @@
-// Emberfall — Telegram Mini App bridge.
+// Zen Drift — Telegram Mini App bridge.
 //
 // Everything here is optional: when the page runs in a normal browser (or the
 // Telegram SDK failed to load) every call is a no-op and the game behaves

@@ -1,4 +1,4 @@
-// Engine tests for Emberfall. Run with: npm test
+// Engine tests for Zen Drift. Run with: npm test
 //
 // These drive the real rules in public/engine under Node — world generation,
 // collision, combat, AI, levelling, the boss and save/load — with no browser

@@ -1,11 +1,11 @@
-# Emberfall — local setup
+# Zen Drift — local setup
 
 ## 1. Requirements
 
 - Node.js 18 or newer
 - PostgreSQL 14 or newer — a free [Neon](https://neon.tech) database, a local install, or
   Docker:
-  `docker run -d --name emberfall-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16`
+  `docker run -d --name zendrift-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16`
 
 The game itself needs no database. Only the Hall of Legends does.
 

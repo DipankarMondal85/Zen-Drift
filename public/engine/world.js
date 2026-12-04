@@ -1,4 +1,4 @@
-// Emberfall — world generation and tile collision.
+// Zen Drift — world generation and tile collision.
 //
 // The map is one continuous 96x72 tile world (3072x2304 px) built from a seed,
 // so the same seed always gives the same landscape. No DOM here: this module is
