@@ -118,8 +118,16 @@ let layout = null;
 let customLayout = false;
 let editing = false;
 
+function layoutViewport() {
+  const vv = window.visualViewport;
+  return {
+    W: Math.round(vv ? vv.width : window.innerWidth),
+    H: Math.round(vv ? vv.height : window.innerHeight),
+  };
+}
+
 function controlScale() {
-  const h = window.innerHeight;
+  const h = layoutViewport().H;
   if (h < 420) return 0.72;
   if (h < 520) return 0.82;
   if (h < 640) return 0.92;
@@ -136,8 +144,7 @@ function sizeOf(name) {
 }
 
 function defaultLayout() {
-  const W = window.innerWidth;
-  const H = window.innerHeight;
+  const { W, H } = layoutViewport();
   const m = 14;
   const a = sizeOf('attack');
   const s = sizeOf('stick');
@@ -156,8 +163,7 @@ function defaultLayout() {
 }
 
 function clampLayout() {
-  const W = window.innerWidth;
-  const H = window.innerHeight;
+  const { W, H } = layoutViewport();
   for (const name of Object.keys(CONTROLS)) {
     const size = sizeOf(name);
     const pos = layout[name] || { x: 0, y: 0 };
@@ -1177,12 +1183,23 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('pagehide', writeSave);
 
-window.addEventListener('resize', () => {
+function refreshLayout() {
   renderer.resize();
   if (!customLayout) layout = defaultLayout();
   clampLayout();
   applyLayout();
-});
+}
+
+window.addEventListener('resize', refreshLayout);
+window.addEventListener('orientationchange', () => setTimeout(refreshLayout, 120));
+window.visualViewport?.addEventListener('resize', refreshLayout);
+
+// Telegram opens the webview before its chrome settles, so measure again once
+// the keyboard-free viewport is real. Without this the controls are placed for
+// a 980px layout viewport and the browser zooms the whole page out to fit.
+setTimeout(refreshLayout, 60);
+setTimeout(refreshLayout, 400);
+setTimeout(refreshLayout, 1200);
 
 /* -------------------------------------------------------------------- boot */
 
@@ -1195,7 +1212,7 @@ telegram.init({
     if (running) togglePause();
     else if (paused) togglePause(false);
   },
-  onResize: () => renderer.resize(),
+  onResize: () => refreshLayout(),
 });
 telegram.setBackVisible(false);
 bootAccount();
