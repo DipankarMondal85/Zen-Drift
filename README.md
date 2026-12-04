@@ -1,8 +1,8 @@
-# Zen Drift
+# Zen-Drift
 
 **An open-world action RPG that runs in a browser tab.**
 
-![Zen Drift gameplay](docs/gameplay.gif)
+![Zen-Drift gameplay](docs/gameplay.gif)
 
 ## The pitch
 

@@ -1,4 +1,4 @@
-# Zen Drift — Python backend, Go realtime gateway, JavaScript game.
+# Zen-Drift — Python backend, Go realtime gateway, JavaScript game.
 GO ?= go
 PY ?= python3
 

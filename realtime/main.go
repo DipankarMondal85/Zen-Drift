@@ -1,4 +1,4 @@
-// Zen Drift — realtime gateway.
+// Zen-Drift — realtime gateway.
 //
 // The Python backend owns the HTTP API and the game files. This service owns
 // the one thing HTTP is bad at: the in-game loop. Each player holds a single
@@ -86,7 +86,7 @@ func main() {
 	}
 
 	go func() {
-		logger.Info("Zen Drift realtime gateway listening", "addr", "ws://localhost:"+port+"/ws", "clients", h.count())
+		logger.Info("Zen-Drift realtime gateway listening", "addr", "ws://localhost:"+port+"/ws", "clients", h.count())
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("server stopped", "err", err)
 			os.Exit(1)

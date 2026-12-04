@@ -1,4 +1,4 @@
-# Zen Drift: Python backend + Go realtime gateway behind one origin.
+# Zen-Drift: Python backend + Go realtime gateway behind one origin.
 #   DATABASE_URL=postgres://… docker compose up --build
 services:
   backend:

@@ -1,4 +1,4 @@
-# Deploying Zen Drift
+# Deploying Zen-Drift
 
 Two services, one origin:
 

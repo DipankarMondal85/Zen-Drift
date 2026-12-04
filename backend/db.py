@@ -1,4 +1,4 @@
-"""Postgres access for the Zen Drift backend.
+"""Postgres access for the Zen-Drift backend.
 
 One connection pool, three statements. The schema is created on first use and
 retried if the database was asleep (Neon suspends idle projects).

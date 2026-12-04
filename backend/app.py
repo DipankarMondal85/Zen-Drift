@@ -1,4 +1,4 @@
-"""Zen Drift — Python backend.
+"""Zen-Drift — Python backend.
 
 Owns the HTTP side of the game: the static files, the Hall of Legends REST API
 and the runtime config the client needs to find the realtime gateway.
@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 MAX_BODY_BYTES = 8 * 1024
 TOP_LIMIT = 10
 SERVER_NAME = "python-fastapi"
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 STARTED_AT = time.time()
 
@@ -171,7 +171,7 @@ def create_app(
     realtime: bool = True,
 ) -> FastAPI:
     app = FastAPI(
-        title="Zen Drift API",
+        title="Zen-Drift API",
         version=VERSION,
         docs_url=None,
         redoc_url=None,

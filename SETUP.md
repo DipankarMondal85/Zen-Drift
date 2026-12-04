@@ -1,4 +1,4 @@
-# Zen Drift — local setup
+# Zen-Drift — local setup
 
 ## 1. Requirements
 
