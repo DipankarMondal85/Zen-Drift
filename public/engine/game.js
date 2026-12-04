@@ -62,6 +62,7 @@ export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
     phase: 'playing', // playing | dead | victory
     player: null,
     monsters: [],
+    wildlife: [],
     projectiles: [],
     drops: [],
     floats: [],
@@ -78,6 +79,14 @@ export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
     ).name,
     nextId: 1,
   };
+
+  state.wildlife = (world.wildlife || []).map((w) => ({
+    ...w,
+    r: 8,
+    fleeing: 0,
+    vx: 0,
+    vy: 0,
+  }));
 
   state.player = {
     gender: gender === 'f' ? 'f' : 'm',
@@ -593,6 +602,71 @@ function updateWarden(state, boss, dt, d) {
 
 /* ------------------------------------------------------------------ frame */
 
+function updateWildlife(state, dt) {
+  const p = state.player;
+  const world = state.world;
+
+  for (const w of state.wildlife) {
+    if (w.type === 'bird') {
+      // Birds drift in a slow loop and never mind the player.
+      w.phase += dt * 1.5;
+      const cx = w.home.x + Math.cos(w.phase) * 46;
+      const cy = w.home.y + Math.sin(w.phase * 1.3) * 30;
+      w.x += (cx - w.x) * Math.min(1, dt * 2.4);
+      w.y += (cy - w.y) * Math.min(1, dt * 2.4);
+      continue;
+    }
+
+    const d = Math.hypot(p.x - w.x, p.y - w.y);
+    let ax = 0;
+    let ay = 0;
+
+    if (d < 150) {
+      // Deer and boar bolt when the hero gets close. If the straight line is
+      // blocked (a tree, a rock), they turn and run sideways instead of
+      // standing still against it.
+      const speed = 120 * dt;
+      let ux = (w.x - p.x) / (d || 1);
+      let uy = (w.y - p.y) / (d || 1);
+      if (w.turn) {
+        const c = Math.cos(w.turn);
+        const s2 = Math.sin(w.turn);
+        const rx = ux * c - uy * s2;
+        const ry = ux * s2 + uy * c;
+        ux = rx;
+        uy = ry;
+        w.turnTimer = (w.turnTimer || 0) - dt;
+        if (w.turnTimer <= 0) w.turn = 0;
+      }
+      ax = ux * speed;
+      ay = uy * speed;
+      w.fleeing = 0.9;
+    } else if (w.fleeing > 0) {
+      w.fleeing -= dt;
+    } else {
+      // Grazing: a slow wander around the spot they spawned on.
+      w.phase += dt * 0.45;
+      const tx = w.home.x + Math.cos(w.phase) * 28;
+      const ty = w.home.y + Math.sin(w.phase * 0.7) * 22;
+      ax = (tx - w.x) * dt * 0.7;
+      ay = (ty - w.y) * dt * 0.7;
+    }
+
+    if (ax || ay) {
+      const px = w.x;
+      const py = w.y;
+      moveCircle(world, w, ax, ay);
+      const moved = Math.hypot(w.x - px, w.y - py);
+      const wanted = Math.hypot(ax, ay);
+      if (wanted > 0.01 && moved < wanted * 0.35 && !w.turn) {
+        // Wedged against something: pick a side and go around it.
+        w.turn = (w.phase % 2 < 1 ? 1 : -1) * (Math.PI / 2.2);
+        w.turnTimer = 0.6;
+      }
+    }
+  }
+}
+
 export function step(state, dt, input = {}) {
   dt = clamp(dt, 0, 0.05);
   state.time += dt;
@@ -600,6 +674,8 @@ export function step(state, dt, input = {}) {
   // Effects keep fading even when the run is over.
   for (const f of state.floats) f.t += dt;
   state.floats = state.floats.filter((f) => f.t < f.life);
+
+  updateWildlife(state, dt);
 
   if (state.phase !== 'playing') return state;
 

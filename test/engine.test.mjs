@@ -17,6 +17,8 @@ import {
   MAP_H,
   regionAt,
   findOpenSpot,
+  REGIONS,
+  SOLID_TILES,
 } from '../public/engine/world.js';
 import {
   createGame,
@@ -448,4 +450,87 @@ test('findOpenSpot never returns a blocked position', () => {
     const spot = findOpenSpot(world, x, y, 12);
     assert.equal(circleBlocked(world, spot.x, spot.y, 12), false);
   }
+});
+
+
+/* ------------------------------------------------- two new biomes + wildlife */
+
+test('the world has a desert and a cave, both walkable', () => {
+  const world = generateWorld(42);
+  const keys = REGIONS.map((r) => r.key);
+  assert.ok(keys.includes('desert'), 'desert region exists');
+  assert.ok(keys.includes('cave'), 'cave region exists');
+
+  const desert = REGIONS.find((r) => r.key === 'desert');
+  const cave = REGIONS.find((r) => r.key === 'cave');
+  const tilesOf = (region) => {
+    const seen = new Set();
+    for (let y = region.y + 1; y < region.y + region.h - 1; y++) {
+      for (let x = region.x + 1; x < region.x + region.w - 1; x++) {
+        seen.add(world.tiles[y * MAP_W + x]);
+      }
+    }
+    return seen;
+  };
+  assert.ok(tilesOf(desert).has(T.DESERT), 'desert floor is drawn');
+  assert.ok(tilesOf(cave).has(T.CAVE), 'cave floor is drawn');
+  assert.ok(!SOLID_TILES.has(T.DESERT) && !SOLID_TILES.has(T.CAVE), 'both are walkable');
+});
+
+test('wildlife is placed and never attacks', () => {
+  const world = generateWorld(42);
+  assert.ok(world.wildlife.length >= 20, `expected wildlife, got ${world.wildlife.length}`);
+  const types = new Set(world.wildlife.map((w) => w.type));
+  assert.deepEqual([...types].sort(), ['bird', 'boar', 'deer']);
+
+  const state = createGame({ seed: 42 });
+  state.monsters = []; // this test is about wildlife only
+  const p = state.player;
+  p.hp = p.maxHp;
+  // Stand in the middle of the herd for a while: no damage, no death.
+  for (const w of state.wildlife) {
+    p.x = w.x;
+    p.y = w.y;
+    for (let i = 0; i < 30; i++) step(state, DT, {});
+  }
+  assert.equal(p.hp, p.maxHp, 'wildlife must never hurt the hero');
+  assert.equal(state.phase, 'playing');
+});
+
+test('a deer runs away from the hero', () => {
+  const state = createGame({ seed: 42 });
+  const world = state.world;
+  // Pick a deer with open ground on the hero's side; a deer boxed in by trees
+  // cannot run, and that is not what this test is about.
+  const deer = state.wildlife.find(
+    (w) => w.type === 'deer' && !circleBlocked(world, w.x - 34, w.y, 8),
+  );
+  assert.ok(deer, 'expected at least one deer with room to move');
+  const p = state.player;
+  p.x = deer.x - 30;
+  p.y = deer.y;
+  const startDistance = Math.hypot(p.x - deer.x, p.y - deer.y);
+  for (let i = 0; i < 60; i++) step(state, DT, {});
+  const endDistance = Math.hypot(p.x - deer.x, p.y - deer.y);
+  assert.ok(endDistance > startDistance + 5, `deer should flee (${startDistance} -> ${endDistance})`);
+});
+
+test('birds drift and ignore the hero', () => {
+  const state = createGame({ seed: 42 });
+  const bird = state.wildlife.find((w) => w.type === 'bird');
+  const p = state.player;
+  p.x = bird.x;
+  p.y = bird.y;
+  const x0 = bird.x;
+  const y0 = bird.y;
+  for (let i = 0; i < 120; i++) step(state, DT, {});
+  const moved = Math.hypot(bird.x - x0, bird.y - y0);
+  assert.ok(moved > 2, 'a bird should keep flying');
+  assert.equal(state.phase, 'playing');
+});
+
+test('the new biomes spawn monsters', () => {
+  const world = generateWorld(42);
+  const regions = new Set(world.spawns.map((s) => s.region));
+  assert.ok(regions.has('desert') || regions.has('cave'), 'at least one new biome has spawns');
 });

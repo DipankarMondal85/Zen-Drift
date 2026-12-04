@@ -28,8 +28,9 @@
 
 ## The pitch
 
-- **Five regions.** Plains, forest, marsh, ruins, ember. One continuous map.
+- **Seven regions.** Plains, forest, marsh, ruins, ember, a desert and a cave. One continuous map.
 - **Five monsters.** Slime hops · wolf dashes · archer kites · golem slams · wraith blinks.
+- **Wildlife.** Deer, boar and birds — they graze, they bolt when you get close, they never attack.
 - **One boss.** Three phases. The gate opens at level 4.
 - **Real combat.** Sword arcs, dodge i-frames, knockback, damage numbers.
 - **Zero assets.** Every tile and sprite is drawn in code.

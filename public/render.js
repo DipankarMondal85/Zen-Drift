@@ -16,6 +16,8 @@ const PALETTE = {
   [T.EMBER]: ['#4b2a22', '#552f26'],
   [T.WALL]: ['#20242c', '#272b34'],
   [T.LAVA]: ['#7d2f15', '#8f3719'],
+  [T.DESERT]: ['#c9b072', '#d3ba7c'],
+  [T.CAVE]: ['#28232f', '#2d2836'],
 };
 
 function hash(x, y) {
@@ -53,7 +55,7 @@ export function createRenderer(canvas) {
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const tile = world.tiles[y * MAP_W + x];
-        mctx.fillStyle = PALETTE[tile][0];
+        mctx.fillStyle = (PALETTE[tile] || PALETTE[T.GRASS])[0];
         mctx.fillRect(x, y, 1, 1);
       }
     }
@@ -193,6 +195,39 @@ export function createRenderer(canvas) {
         }
         break;
       }
+      case 'cactus': {
+        const size = prop.size || 1;
+        ctx.fillStyle = '#2f6b43';
+        ctx.fillRect(x - 3 * size, y - 22 * size, 6 * size, 24 * size);
+        ctx.fillRect(x - 10 * size, y - 14 * size, 8 * size, 4 * size);
+        ctx.fillRect(x - 10 * size, y - 14 * size, 4 * size, 10 * size);
+        ctx.fillRect(x + 4 * size, y - 18 * size, 7 * size, 4 * size);
+        ctx.fillRect(x + 7 * size, y - 18 * size, 4 * size, 9 * size);
+        ctx.fillStyle = 'rgba(20, 60, 40, 0.55)';
+        ctx.fillRect(x - 3 * size, y - 22 * size, 2 * size, 24 * size);
+        break;
+      }
+
+      case 'stalagmite': {
+        const size = prop.size || 1;
+        const h = 26 * size;
+        ctx.fillStyle = '#3b3446';
+        ctx.beginPath();
+        ctx.moveTo(x - 8 * size, y + 10);
+        ctx.lineTo(x, y + 10 - h);
+        ctx.lineTo(x + 8 * size, y + 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(150, 170, 220, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(x - 3 * size, y + 10);
+        ctx.lineTo(x, y + 10 - h);
+        ctx.lineTo(x + 1 * size, y + 10);
+        ctx.closePath();
+        ctx.fill();
+        break;
+      }
+
       case 'reed': {
         ctx.strokeStyle = '#3f6b52';
         ctx.lineWidth = 2;
@@ -283,6 +318,66 @@ export function createRenderer(canvas) {
   }
 
   /* ------------------------------------------------------------ entities */
+
+  function drawWildlife(state, cam, now) {
+    for (const w of state.wildlife || []) {
+      const x = w.x - cam.x;
+      const y = w.y - cam.y;
+      if (x < -40 || y < -40 || x > W + 40 || y > H + 40) continue;
+
+      if (w.type === 'bird') {
+        const flap = Math.sin(now / 120 + w.phase) * 4;
+        ctx.strokeStyle = '#20242e';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x - 7, y - 8 + flap);
+        ctx.quadraticCurveTo(x, y - 2, x + 7, y - 8 + flap);
+        ctx.stroke();
+        continue;
+      }
+
+      drawShadow(x, y + 8, 11, 4, 0.26);
+      const facingLeft = w.x < (w.home ? w.home.x : w.x);
+
+      if (w.type === 'deer') {
+        ctx.fillStyle = '#8a5a34';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 11, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x + (facingLeft ? -9 : 9), y - 7, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#d8c9a8';
+        ctx.lineWidth = 1.6;
+        const hx = x + (facingLeft ? -9 : 9);
+        ctx.beginPath();
+        ctx.moveTo(hx, y - 11);
+        ctx.lineTo(hx - 3, y - 17);
+        ctx.moveTo(hx, y - 11);
+        ctx.lineTo(hx + 3, y - 17);
+        ctx.stroke();
+        ctx.fillStyle = '#5f3d22';
+        ctx.fillRect(x - 6, y + 5, 2.4, 5);
+        ctx.fillRect(x + 4, y + 5, 2.4, 5);
+      } else {
+        // boar
+        ctx.fillStyle = '#4a4038';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 12, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x + (facingLeft ? -11 : 11), y - 2, 5.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#efe6d2';
+        ctx.lineWidth = 1.8;
+        const bx = x + (facingLeft ? -14 : 14);
+        ctx.beginPath();
+        ctx.moveTo(bx, y - 1);
+        ctx.lineTo(bx + (facingLeft ? -4 : 4), y - 5);
+        ctx.stroke();
+      }
+    }
+  }
 
   function drawPlayer(state, cam, now) {
     const p = state.player;
@@ -753,6 +848,8 @@ export function createRenderer(canvas) {
 
     const actors = [...state.monsters.filter((m) => !m.dead), { kind: 'player', y: state.player.y }];
     actors.sort((a, b) => a.y - b.y);
+    drawWildlife(state, cam, now);
+
     for (const actor of actors) {
       if (actor.kind === 'player') drawPlayer(state, cam, now);
       else drawMonster(actor, cam, now);

@@ -20,6 +20,8 @@ export const T = {
   EMBER: 8,
   WALL: 9,
   LAVA: 10,
+  DESERT: 11,
+  CAVE: 12,
 };
 
 export const SOLID_TILES = new Set([T.WATER, T.WALL, T.LAVA]);
@@ -30,6 +32,8 @@ export const REGIONS = [
   { key: 'marsh', name: 'Sunken Marsh', x: 2, y: 42, w: 32, h: 28, base: T.MARSH },
   { key: 'ruins', name: 'Ashen Ruins', x: 60, y: 30, w: 34, h: 26, base: T.RUIN },
   { key: 'lake', name: 'Mirror Lake', x: 54, y: 56, w: 34, h: 14, base: T.WATER },
+  { key: 'desert', name: 'Sunscar Desert', x: 34, y: 44, w: 18, h: 14, base: T.DESERT },
+  { key: 'cave', name: 'Hollow Deep', x: 36, y: 8, w: 16, h: 14, base: T.CAVE },
   { key: 'plains', name: 'Greenreach', x: 0, y: 0, w: MAP_W, h: MAP_H, base: T.GRASS },
 ];
 
@@ -121,6 +125,12 @@ export function generateWorld(seed = 1) {
         else if (n < 0.24) tile = T.STONE;
       } else if (region.key === 'lake') {
         tile = n > 0.86 ? T.SAND : T.WATER;
+      } else if (region.key === 'desert') {
+        if (n > 0.74) tile = T.SAND;
+        else if (n < 0.22) tile = T.DIRT;
+      } else if (region.key === 'cave') {
+        if (n > 0.7) tile = T.STONE;
+        else if (n < 0.16) tile = T.DIRT;
       }
       setTile(x, y, tile);
     }
@@ -197,6 +207,12 @@ export function generateWorld(seed = 1) {
       if (region.key === 'forest' && tile === T.FOREST) {
         if (n > 0.55) addProp('tree', x, y, { solid: true, r: 15, size: 0.8 + n * 0.5 });
         else if (n < 0.08) addProp('bush', x, y, { size: 0.8 + n });
+      } else if (region.key === 'desert') {
+        if (tile === T.DESERT && n > 0.66) addProp('cactus', x, y, { solid: true, r: 11, size: 0.85 + n * 0.4 });
+        else if (n < 0.1) addProp('rock', x, y, { solid: true, r: 12, size: 0.7 + n * 3 });
+      } else if (region.key === 'cave') {
+        if (tile === T.CAVE && n > 0.62) addProp('stalagmite', x, y, { solid: true, r: 10, size: 0.8 + n * 0.6 });
+        else if (n < 0.05) addProp('crystal', x, y, { solid: true, r: 12, size: 0.7 + n * 4 });
       } else if (region.key === 'plains') {
         if (tile === T.FOREST && n > 0.62) addProp('tree', x, y, { solid: true, r: 14, size: 0.8 + n * 0.4 });
         else if (n > 0.955) addProp('rock', x, y, { solid: true, r: 13, size: 0.7 + n * 0.3 });
@@ -263,6 +279,8 @@ export function generateWorld(seed = 1) {
     ember: [['wraith', 2], ['golem', 2], ['skeleton', 1]],
     plains: [['slime', 4], ['wolf', 1]],
     lake: [['slime', 2]],
+    desert: [['skeleton', 2], ['slime', 2]],
+    cave: [['golem', 2], ['wraith', 2]],
   };
   const spawns = [];
   const pickType = (list, roll) => {
@@ -292,6 +310,42 @@ export function generateWorld(seed = 1) {
     });
   }
 
+  // Wildlife: harmless creatures that give the map a pulse. They never attack.
+  const draftWorld = { w: MAP_W, h: MAP_H, tiles, solid, blockers };
+  const wildlife = [];
+  const spawnWildlife = (type, regionKey, count) => {
+    const region = REGIONS.find((r) => r.key === regionKey);
+    if (!region) return;
+    let placed = 0;
+    let tries = 0;
+    while (placed < count && tries < count * 80) {
+      tries += 1;
+      const tx = region.x + 2 + Math.floor(spawnRng() * Math.max(1, region.w - 4));
+      const ty = region.y + 2 + Math.floor(spawnRng() * Math.max(1, region.h - 4));
+      if (!free(tx, ty) || isArena(tx, ty) || isNearStart(tx, ty)) continue;
+      // The creature's body has to fit: a free tile next to a tree still
+      // leaves it wedged, and a wedged deer can never run.
+      const px = tx * TILE + 16;
+      const py = ty * TILE + 16;
+      if (circleBlocked({ ...draftWorld, w: MAP_W, h: MAP_H }, px, py, 12)) continue;
+      wildlife.push({
+        type,
+        x: tx * TILE + 16,
+        y: ty * TILE + 16,
+        home: { x: tx * TILE + 16, y: ty * TILE + 16 },
+        phase: spawnRng() * Math.PI * 2,
+      });
+      placed += 1;
+    }
+  };
+
+  spawnWildlife('deer', 'forest', 7);
+  spawnWildlife('deer', 'plains', 5);
+  spawnWildlife('deer', 'desert', 2);
+  spawnWildlife('boar', 'marsh', 4);
+  spawnWildlife('bird', 'plains', 9);
+  spawnWildlife('bird', 'desert', 3);
+
   const startTile = { tx: 46, ty: 34 };
   const world = {
     seed,
@@ -303,6 +357,7 @@ export function generateWorld(seed = 1) {
     blockers,
     chests,
     spawns,
+    wildlife,
     gateBlocker,
     start: { x: startTile.tx * TILE + 16, y: startTile.ty * TILE + 16 },
     boss: { x: ARENA.cx * TILE, y: (ARENA.cy - 2) * TILE },
