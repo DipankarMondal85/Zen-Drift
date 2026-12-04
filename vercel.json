@@ -1,17 +1,19 @@
 {
-  "rewrites": [
+  "version": 2,
+  "builds": [
     {
-      "source": "/(.*)",
-      "destination": "/api/index"
+      "src": "api/index.py",
+      "use": "@vercel/python",
+      "config": {
+        "includeFiles": ["backend/**", "public/**"],
+        "maxLambdaSize": "40mb"
+      }
     }
   ],
-  "functions": {
-    "api/index.py": {
-      "includeFiles": [
-        "public/**",
-        "backend/**"
-      ],
-      "maxDuration": 10
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "api/index.py"
     }
-  }
+  ]
 }
