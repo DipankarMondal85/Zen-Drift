@@ -635,6 +635,16 @@ class GameStatic(StaticFiles):
                 raise StarletteHTTPException(status_code=404) from None
             if BUILD_ID:
                 html = re.sub(r"\?v=[0-9A-Za-z._-]+", f"?v={BUILD_ID}", html)
+                html = re.sub(
+                    r'(<meta name="zendrift-build" content=")[^"]*(")',
+                    rf"\g<1>{BUILD_ID}\g<2>",
+                    html,
+                )
+                html = re.sub(
+                    r'(<meta name="zendrift-build" content=")[^"]*(")',
+                    rf"\g<1>{BUILD_ID}\g<2>",
+                    html,
+                )
             response = HTMLResponse(html, headers={"content-type": "text/html; charset=utf-8"})
         else:
             try:

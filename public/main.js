@@ -77,7 +77,8 @@ const el = {
   },
 };
 
-el.build.textContent = `${VERSION} · ${BUILT}`;
+const pageBuild = document.querySelector('meta[name="zendrift-build"]')?.content || 'dev';
+el.build.textContent = `${VERSION} · ${pageBuild}`;
 
 // Inside Telegram the player already has a name — offer it when they create
 // their character. The name input lives on the create screen now.
