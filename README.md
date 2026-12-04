@@ -1,4 +1,4 @@
-# ZenDrift
+# ZenDrift 🇮🇳
 
 **An open-world action RPG that runs in a browser tab — and as a Telegram Mini App.**
 
@@ -71,6 +71,8 @@ docs/                   screenshots used by this file
 ## Licence and credits
 
 MIT © [Kiran Mondal](https://github.com/Kiran-mondal) — see [LICENSE](LICENSE).
+
+Made in India 🇮🇳
 
 - **Security and data handling:** [SECURITY.md](SECURITY.md)
 - **How it is built:** [DESIGN.md](DESIGN.md)
