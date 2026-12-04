@@ -1,8 +1,10 @@
 # ZenDrift
 
-**An open-world action RPG that runs in a browser tab.**
+**An open-world action RPG that runs in a browser tab — and as a Telegram Mini App.**
 
-![ZenDrift gameplay](docs/gameplay.gif)
+[![Play ZenDrift](docs/gameplay.gif)](https://zendrift.quarry.dpdns.org/)
+
+**Play:** <https://zendrift.quarry.dpdns.org/>
 
 ## The pitch
 
@@ -11,7 +13,7 @@
 - **One boss.** Three phases. The gate opens at level 4.
 - **Real combat.** Sword arcs, dodge i-frames, knockback, damage numbers.
 - **Zero assets.** Every tile and sprite is drawn in code.
-- **Three languages.** JavaScript game · Python API · Go socket.
+- **Progress follows you.** Saved on the device; inside Telegram, saved to your account.
 
 ## Controls
 
@@ -19,71 +21,57 @@
 |---|---|---|---|---|---|
 | `WASD` / arrows | `J` / `Space` | `Shift` | `E` | `Q` | `Esc` |
 
-Phone: a thumb stick on the left, Attack / Dodge / Potion on the right — every one of them
-a separate button you can drag wherever your thumbs want it (**Move buttons**, saved per
-device). Portrait and landscape both work, and the minimap sits top-right on phones.
+On a phone: thumb stick on the left, Attack / Dodge / Potion on the right. Tap **Move
+buttons** to drag each control wherever your thumbs want it — the arrangement is kept per
+device. Portrait and landscape both work.
 
-## Three languages, three jobs
+## Screens
 
-| Layer | Language | Why |
-|---|---|---|
-| Game + UI | **JavaScript** | has to run in the browser |
-| API + files | **Python** · FastAPI | the comfortable place for endpoints |
-| In-game socket | **Go** | 0.5 ms round trip for scores |
-
-## Environment
-
-**One variable is required.** Everything else has a working default.
-
-| Variable | Service | Default | What it does |
-|---|---|---|---|
-| `DATABASE_URL` | both | — | Postgres. **Required** for the Hall of Legends; without it the game still plays. |
-| `WS_PUBLIC_URL` | Python | empty | Socket URL handed to the browser. Empty = same origin `/ws`. |
-| `PORT` | each | 8000 / 8001 | HTTP port. A host injects its own. |
-| `ALLOWED_ORIGINS` | Go | any | Comma-separated origins allowed to open a socket. |
-| `SCORES_PER_MINUTE` | Go | 6 | Scores per socket per minute. |
-| `CACHE_SECONDS` | Python | 2 | Leaderboard read cache. `0` disables. |
-| `READ_PER_MINUTE` | Python | 120 | Leaderboard reads per IP. |
-| `WRITE_PER_MINUTE` | Python | 20 | REST score posts per IP. |
-| `STATIC_DIR` | Python | `public/` | Where the game files live. |
-| `REALTIME_ENABLED` | Vercel | false | Turn on once `WS_PUBLIC_URL` points at a live gateway. |
-
-```bash
-# local: this is the whole .env
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
-WS_PUBLIC_URL=ws://localhost:8001/ws
-```
-
-`sslmode` defaults to `require` (Neon, RDS, Supabase) — a local database needs `?sslmode=disable`.
-The two services cannot share one `PORT`, so start them on different ports (below).
-
-## Run it
-
-```bash
-pip install -r backend/requirements-dev.txt
-
-# terminal 1 — realtime gateway
-go build -o zendrift-realtime ./realtime
-PORT=8001 ALLOWED_ORIGINS='*' ./zendrift-realtime
-
-# terminal 2 — backend + game
-PORT=8000 WS_PUBLIC_URL=ws://localhost:8001/ws python -m backend.main
-```
-
-Open <http://localhost:8000>. Without the gateway the game still runs — scores go over REST.
-
-Deploy → [DEPLOY.md](DEPLOY.md) · Telegram → [TELEGRAM.md](TELEGRAM.md)
-
-```bash
-go test ./realtime/...        # gateway
-python -m pytest backend/tests -q   # API
-node --test test/             # game engine
-```
-
-![Boss fight](docs/screenshot-boss.png)
-
-| Phone | Landscape |
+| | |
 |---|---|
-| ![Portrait](docs/screenshot-mobile.png) | ![Landscape](docs/screenshot-landscape.png) |
+| ![Title](docs/screenshot-title.png) | ![Boss fight](docs/screenshot-boss.png) |
+| ![Phone](docs/screenshot-mobile.png) | ![Landscape](docs/screenshot-landscape.png) |
 
-MIT · by Kiran Mondal
+## Project structure
+
+```
+public/                 the game — everything the browser runs
+  index.html            page, HUD, screens, metadata
+  style.css             layout, controls, landscape rules
+  main.js               boot, input, save, screen flow
+  render.js             canvas renderer, camera, minimap
+  live.js               realtime channel (WebSocket, REST fallback)
+  telegram.js           Mini App bridge (haptics, back button, profile)
+  engine/world.js       seeded map, regions, collision
+  engine/game.js        combat, monster AI, loot, levelling, boss
+  og-image.png          link preview
+
+backend/                the API — Python + FastAPI
+  app.py                routes, validation, rate limits, static files
+  db.py                 Postgres pool, queries, lazy reconnect
+  main.py               server entrypoint
+  tests/                API tests
+
+realtime/               the in-game fast path — Go
+  main.go hub.go ws.go protocol.go store.go limiter.go
+
+api/index.py            serverless entrypoint used by Vercel
+test/                   game-engine tests (Node)
+docs/                   screenshots used by this file
+```
+
+## Built with
+
+| Layer | Language | Job |
+|---|---|---|
+| Game + UI | JavaScript (Canvas) | runs in the browser |
+| API + files | Python · FastAPI | endpoints, saves, Hall of Legends |
+| In-game socket | Go | sub-millisecond score and save path |
+
+## Licence and credits
+
+MIT © [Kiran Mondal](https://github.com/Kiran-mondal) — see [LICENSE](LICENSE).
+
+- **Security and data handling:** [SECURITY.md](SECURITY.md)
+- **How it is built:** [DESIGN.md](DESIGN.md)
+- **Deployment:** [DEPLOY.md](DEPLOY.md) · **Telegram setup:** [TELEGRAM.md](TELEGRAM.md)

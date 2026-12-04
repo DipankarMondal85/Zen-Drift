@@ -29,7 +29,14 @@ from backend.db import normalize_dsn  # noqa: E402
 # --------------------------------------------------------------------------- #
 
 class FakeStore:
+    def load_save(self, player_id):
+        return self.saves.get(player_id)
+
+    def store_save(self, player_id, state):
+        self.saves[player_id] = state
+
     def __init__(self, rows=None, fail_on=None):
+        self.saves = {}
         self.rows = list(rows or [])
         self.fail_on = fail_on
         self.saved = []
@@ -321,3 +328,41 @@ def test_lazy_store_fails_fast_inside_the_cooldown(monkeypatch):
     with pytest.raises(DatabaseUnavailable):
         store.top(5)
     assert attempts["n"] == 1, "a second call inside the cooldown must not reconnect"
+
+
+# --------------------------------------------------------------------------- #
+# Progress saves
+# --------------------------------------------------------------------------- #
+
+def test_save_round_trip(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    state = {"level": 3, "hp": 70, "x": 120, "y": 300, "kills": 7}
+
+    assert client.get("/api/save/tg:12345").status_code == 404
+
+    put = client.put("/api/save/tg:12345", json={"state": state})
+    assert put.status_code == 200 and put.json()["success"] is True
+
+    got = client.get("/api/save/tg:12345")
+    assert got.status_code == 200
+    assert got.json()["state"] == state
+
+
+def test_save_rejects_bad_ids(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    for bad in ["nobody", "tg:", "xx:1", "tg:" + "a" * 80]:
+        assert client.put(f"/api/save/{bad}", json={"state": {}}).status_code == 400
+
+
+def test_save_rejects_bad_bodies(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    assert client.put("/api/save/dev:abc", json={"state": "nope"}).status_code == 400
+    assert client.put("/api/save/dev:abc", json={}).status_code == 400
+    huge = {"state": {"blob": "x" * 20000}}
+    assert client.put("/api/save/dev:abc", json=huge).status_code == 413
+
+
+def test_save_without_a_database_is_503(static_dir):
+    client = make_client(None, static_dir)
+    assert client.get("/api/save/tg:1").status_code == 503
+    assert client.put("/api/save/tg:1", json={"state": {}}).status_code == 503

@@ -11,7 +11,9 @@ source of truth for reads.
 from __future__ import annotations
 
 import html
+import json
 import os
+import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
@@ -29,7 +31,7 @@ class DatabaseUnavailable(RuntimeError):
 MAX_BODY_BYTES = 8 * 1024
 TOP_LIMIT = 10
 SERVER_NAME = "python-fastapi"
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 
 STARTED_AT = time.time()
 
@@ -146,6 +148,12 @@ class CachedStore:
         new_id = self.store.save(entry)
         self._rows = None  # the next read goes to the database
         return new_id
+
+    def load_save(self, player_id: str) -> dict | None:
+        return self.store.load_save(player_id)
+
+    def store_save(self, player_id: str, state: dict) -> None:
+        self.store.store_save(player_id, state)
 
     def close(self) -> None:
         self.store.close()
@@ -289,6 +297,59 @@ def create_app(
         except Exception:  # noqa: BLE001
             return json_error(500, "Internal server error")
         return JSONResponse({"success": True, "id": new_id})
+
+    # ---- progress saves ------------------------------------------------
+    # One row per player. `tg:<telegram id>` inside Telegram, `dev:<uuid>` in a
+    # browser, so the same person resumes on any device they sign in from.
+
+    SAVE_ID = re.compile(r"^(tg|dev):[A-Za-z0-9_-]{1,64}$")
+    MAX_SAVE_BYTES = 16 * 1024
+
+    @app.get("/api/save/{player_id}")
+    def load_save(player_id: str, request: Request) -> JSONResponse:
+        if not SAVE_ID.match(player_id):
+            return json_error(400, "Invalid player id")
+        current = store_of()
+        if current is None:
+            return json_error(503, "Saves are not configured")
+        if not app.state.reads.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            state = current.load_save(player_id)
+        except DatabaseUnavailable:
+            return json_error(503, "Save storage is unreachable right now")
+        except Exception:  # noqa: BLE001
+            return json_error(500, "Internal server error")
+        if state is None:
+            return json_error(404, "No save yet")
+        return JSONResponse({"state": state})
+
+    @app.put("/api/save/{player_id}")
+    async def put_save(player_id: str, request: Request) -> JSONResponse:
+        if not SAVE_ID.match(player_id):
+            return json_error(400, "Invalid player id")
+        current = store_of()
+        if current is None:
+            return json_error(503, "Saves are not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        raw = await request.body()
+        if len(raw) > MAX_SAVE_BYTES:
+            return json_error(413, "Save is too large")
+        try:
+            payload = json.loads(raw or b"{}")
+        except Exception:  # noqa: BLE001 - malformed JSON
+            return json_error(400, "Invalid JSON body")
+        state = payload.get("state") if isinstance(payload, dict) else None
+        if not isinstance(state, dict):
+            return json_error(400, "state must be an object")
+        try:
+            current.store_save(player_id, state)
+        except DatabaseUnavailable:
+            return json_error(503, "Save storage is unreachable right now")
+        except Exception:  # noqa: BLE001
+            return json_error(500, "Internal server error")
+        return JSONResponse({"success": True})
 
     @app.get("/api/{rest:path}")
     def unknown_api(rest: str) -> JSONResponse:

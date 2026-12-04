@@ -5,7 +5,7 @@ import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 import { createLive } from '/live.js';
 
-const VERSION = 'v2.6.0';
+const VERSION = 'v2.7.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
@@ -401,10 +401,76 @@ function readSave() {
   }
 }
 
+/* ------------------------------------------------------------ progress ---
+   Two homes for a run: this browser's storage, and (when the backend has a
+   database) one row per player. Inside Telegram the player id is the Telegram
+   account, so the same person resumes on any device; in a browser it is a
+   per-device id, so each browser keeps its own run. */
+
+const PLAYER_KEY = 'zendrift_player_id';
+
+function playerId() {
+  const tg = telegram.user();
+  if (tg && tg.id) return `tg:${tg.id}`;
+  try {
+    let id = localStorage.getItem(PLAYER_KEY);
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()))
+        .replace(/[^A-Za-z0-9_-]/g, '')
+        .slice(0, 32);
+      localStorage.setItem(PLAYER_KEY, id);
+    }
+    return `dev:${id}`;
+  } catch {
+    return null;
+  }
+}
+
+let pushTimer = 0;
+let pushBusy = false;
+
+function pushSave(snapshot) {
+  const id = playerId();
+  if (!id || !snapshot) return;
+  // Coalesce bursts: a save every few seconds is plenty.
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(async () => {
+    if (pushBusy) return;
+    pushBusy = true;
+    try {
+      await fetch(`/api/save/${id}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ state: snapshot }),
+        keepalive: true,
+      });
+    } catch {
+      /* offline: the local copy still has it */
+    } finally {
+      pushBusy = false;
+    }
+  }, 1200);
+}
+
+async function pullSave() {
+  const id = playerId();
+  if (!id) return null;
+  try {
+    const res = await fetch(`/api/save/${id}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const body = await res.json();
+    return body && body.state ? body.state : null;
+  } catch {
+    return null;
+  }
+}
+
 function writeSave() {
   if (!game) return;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(serialize(game)));
+    const snapshot = serialize(game);
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+    pushSave(snapshot);
     if (el.saveInfo) {
       el.saveInfo.textContent = `Saved — level ${game.player.level}, ${game.player.gold} gold`;
     }
@@ -546,6 +612,19 @@ function formatTime(seconds) {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+async function restoreFromServer() {
+  if (readSave()) return;                 // this device already has one
+  const remote = await pullSave();
+  if (!remote) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(remote));
+    refreshTitle();
+    toast('Progress restored from your account');
+  } catch {
+    /* ignore */
+  }
 }
 
 function refreshTitle() {
@@ -730,6 +809,7 @@ window.addEventListener('resize', () => {
 renderer.resize();
 initLayout();
 startLive();
+restoreFromServer();
 telegram.init({
   onBack: () => {
     if (running) togglePause();

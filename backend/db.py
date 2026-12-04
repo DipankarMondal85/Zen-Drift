@@ -12,6 +12,7 @@ import time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import psycopg
+from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from .app import CachedStore, DatabaseUnavailable, Entry
@@ -21,6 +22,14 @@ log = logging.getLogger("zendrift.db")
 # Short on purpose: a request should never hang on a dead database.
 CONNECT_TIMEOUT = 3.0
 FAILURE_COOLDOWN = 5.0
+
+SAVES_SCHEMA = """
+CREATE TABLE IF NOT EXISTS saves (
+    player_id  TEXT PRIMARY KEY,
+    state      JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS legends (
@@ -110,11 +119,38 @@ class LazyStore:
     def ping(self) -> None:
         self._call("ping")
 
+    def load_save(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT state FROM saves WHERE player_id = %s", (player_id,)
+            ).fetchone()
+        return row[0] if row else None
+
+    def store_save(self, player_id: str, state: dict) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute(
+                """
+                INSERT INTO saves (player_id, state, updated_at)
+                VALUES (%s, %s, now())
+                ON CONFLICT (player_id)
+                DO UPDATE SET state = EXCLUDED.state, updated_at = now()
+                """,
+                (player_id, Jsonb(state)),
+            )
+
     def top(self, limit: int = 10) -> list[Entry]:
         return self._call("top", limit)
 
     def save(self, entry: Entry) -> int:
         return self._call("save", entry, retry=False)
+
+    def load_save(self, player_id: str) -> dict | None:
+        return self._call("load_save", player_id)
+
+    def store_save(self, player_id: str, state: dict) -> None:
+        return self._call("store_save", player_id, state, retry=False)
 
     def close(self) -> None:
         if self._store is not None:
@@ -176,6 +212,7 @@ class PostgresStore:
                 return
             with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
                 conn.execute(SCHEMA)
+                conn.execute(SAVES_SCHEMA)
                 conn.commit()
             self._schema_ready = True
 
@@ -185,6 +222,27 @@ class PostgresStore:
         with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
             conn.execute("SELECT 1")
         self._ensure_schema()
+
+    def load_save(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT state FROM saves WHERE player_id = %s", (player_id,)
+            ).fetchone()
+        return row[0] if row else None
+
+    def store_save(self, player_id: str, state: dict) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute(
+                """
+                INSERT INTO saves (player_id, state, updated_at)
+                VALUES (%s, %s, now())
+                ON CONFLICT (player_id)
+                DO UPDATE SET state = EXCLUDED.state, updated_at = now()
+                """,
+                (player_id, Jsonb(state)),
+            )
 
     def top(self, limit: int = 10) -> list[Entry]:
         self._ensure_schema()

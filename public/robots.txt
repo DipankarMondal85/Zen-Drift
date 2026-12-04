@@ -1,2 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+
+Sitemap: https://zendrift.quarry.dpdns.org/sitemap.xml
