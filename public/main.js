@@ -363,8 +363,15 @@ function keyboardVector() {
 
 /* -------------------------------------------------------- touch controls */
 
-const coarse = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-if (coarse) el.touch.classList.remove('hidden');
+// The buttons are always there: a thumb uses them, a mouse can too. A device
+// with a keyboard also gets the key printed on each button — worked out from
+// what the device can do rather than from one media query, because some
+// browsers answer "pointer: none" on an ordinary desktop.
+const hasKeyboard =
+  window.matchMedia('(hover: hover) and (pointer: fine)').matches ||
+  (!('ontouchstart' in window) && !window.matchMedia('(pointer: coarse)').matches);
+document.documentElement.classList.toggle('has-keyboard', hasKeyboard);
+el.touch.classList.remove('hidden');
 
 function stickMove(e) {
   const rect = el.stick.getBoundingClientRect();
@@ -1013,7 +1020,8 @@ function updateSkillButtons() {
     const locked = level < ability.unlock;
     node.classList.toggle('locked', locked);
     node.classList.toggle('cooling', !locked && left > 0);
-    node.textContent = locked
+    const label = node.querySelector('.label') || node;
+    label.textContent = locked
       ? `Lv${ability.unlock}`
       : left > 0
         ? `${Math.ceil(left)}s`

@@ -96,12 +96,12 @@
 
     <!-- ---------------------------------------------------- touch controls -->
     <div class="touch hidden" id="touch">
-      <div class="stick" id="stick" data-control="stick"><i class="knob" id="knob"></i></div>
-      <button class="rbtn attack" id="btnAttack" data-control="attack" type="button">Attack</button>
-      <button class="rbtn dodge" id="btnDodge" data-control="dodge" type="button">Dodge</button>
-      <button class="rbtn potion" id="btnPotion" data-control="potion" type="button">Potion</button>
-      <button class="rbtn skill" id="btnSkill1" data-control="skill1" type="button">Whirl</button>
-      <button class="rbtn skill" id="btnSkill2" data-control="skill2" type="button">Nova</button>
+      <div class="stick" id="stick" data-control="stick"><i class="knob" id="knob"></i><span class="key">WASD</span></div>
+      <button class="rbtn attack" id="btnAttack" data-control="attack" type="button"><span class="label">Attack</span><span class="key">J</span></button>
+      <button class="rbtn dodge" id="btnDodge" data-control="dodge" type="button"><span class="label">Dodge</span><span class="key">Shift</span></button>
+      <button class="rbtn potion" id="btnPotion" data-control="potion" type="button"><span class="label">Potion</span><span class="key">Q</span></button>
+      <button class="rbtn skill" id="btnSkill1" data-control="skill1" type="button"><span class="label">Whirl</span><span class="key">1</span></button>
+      <button class="rbtn skill" id="btnSkill2" data-control="skill2" type="button"><span class="label">Nova</span><span class="key">2</span></button>
       <button class="layout-btn" id="btnLayout" type="button">Move buttons</button>
       <button class="layout-btn done hidden" id="btnLayoutDone" type="button">Done</button>
       <button class="layout-btn reset hidden" id="btnLayoutReset" type="button">Reset</button>
@@ -172,8 +172,6 @@
           <button class="primary" id="btnNew" type="button">New game</button>
           <button class="ghost" id="btnContinue" type="button">Continue</button>
         </div>
-        <div class="controls">
-          <div><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd><span>Move</span></div>
           <div><kbd>J</kbd> or <kbd>Space</kbd><span>Attack</span></div>
           <div><kbd>Shift</kbd><span>Dodge roll</span></div>
           <div><kbd>E</kbd><span>Open chest</span></div>
