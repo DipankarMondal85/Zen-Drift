@@ -1,9 +1,0 @@
-.git
-node_modules
-docs
-test
-backend/tests
-*.zip
-*.md
-.env
-zendrift*

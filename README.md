@@ -53,17 +53,30 @@ WS_PUBLIC_URL=ws://localhost:8001/ws
 ```
 
 `sslmode` defaults to `require` (Neon, RDS, Supabase) — a local database needs `?sslmode=disable`.
-The two services cannot share one `PORT`, so `make run` gives the gateway its own.
+The two services cannot share one `PORT`, so start them on different ports (below).
 
 ## Run it
 
 ```bash
 pip install -r backend/requirements-dev.txt
-set -a && . ./.env && set +a     # or export DATABASE_URL by hand
-make run          # → http://localhost:8000
+
+# terminal 1 — realtime gateway
+go build -o zendrift-realtime ./realtime
+PORT=8001 ALLOWED_ORIGINS='*' ./zendrift-realtime
+
+# terminal 2 — backend + game
+PORT=8000 WS_PUBLIC_URL=ws://localhost:8001/ws python -m backend.main
 ```
 
-Deploy → [DEPLOY.md](DEPLOY.md) · Telegram → [TELEGRAM.md](TELEGRAM.md) · Tests → `make test`
+Open <http://localhost:8000>. Without the gateway the game still runs — scores go over REST.
+
+Deploy → [DEPLOY.md](DEPLOY.md) · Telegram → [TELEGRAM.md](TELEGRAM.md)
+
+```bash
+go test ./realtime/...        # gateway
+python -m pytest backend/tests -q   # API
+node --test test/             # game engine
+```
 
 ![Boss fight](docs/screenshot-boss.png)
 
