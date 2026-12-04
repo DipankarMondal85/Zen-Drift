@@ -2,8 +2,9 @@
 
 import { createGame, step, serialize, revive } from '/engine/game.js';
 import { createRenderer } from '/render.js';
+import { telegram } from '/telegram.js';
 
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.1.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'emberfall_save_v1';
 const NAME_KEY = 'emberfall_hero';
@@ -44,7 +45,10 @@ const el = {
 };
 
 el.build.textContent = `${VERSION} · ${BUILT}`;
-el.heroName.value = localStorage.getItem(NAME_KEY) || '';
+
+// Inside Telegram the player already has a name — use it unless they set one.
+const tgUser = telegram.user();
+el.heroName.value = localStorage.getItem(NAME_KEY) || tgUser?.name || '';
 
 let game = null;
 let running = false;
@@ -233,6 +237,7 @@ function startGame(save = null) {
   camera.x = game.player.x - renderer.size.W / 2;
   camera.y = game.player.y - renderer.size.H / 2;
   showScreen(null);
+  telegram.setBackVisible(true);
   updateHud();
   if (save) toast(`Welcome back, ${heroName()}`, 'chest');
   else toast('The Ember Warden stirs in the north-east', 'boss');
@@ -253,6 +258,7 @@ function togglePause(force) {
 function backToTitle() {
   running = false;
   paused = false;
+  telegram.setBackVisible(false);
   showScreen('title');
   refreshTitle();
 }
@@ -378,11 +384,20 @@ function updateHud() {
   }
 }
 
+const HAPTICS = {
+  levelup: 'success',
+  chest: 'select',
+  boss: 'heavy',
+  victory: 'success',
+  death: 'error',
+};
+
 function drainEvents() {
   if (!game || game.events.length === 0) return;
   for (const event of game.events.splice(0, game.events.length)) {
     if (event.type === 'kill') continue; // too noisy for a toast
     toast(event.text, event.type);
+    if (HAPTICS[event.type]) telegram.haptic(HAPTICS[event.type]);
   }
 }
 
@@ -391,11 +406,13 @@ function handlePhase() {
   if (game.phase === 'dead' && running) {
     running = false;
     el.hint.classList.add('hidden');
+    telegram.setBackVisible(false);
     showScreen('death');
   }
   if (game.phase === 'victory' && running) {
     running = false;
     el.hint.classList.add('hidden');
+    telegram.setBackVisible(false);
     el.summary.innerHTML = `
       <div><b>${game.player.level}</b><span>Level</span></div>
       <div><b>${game.kills}</b><span>Slain</span></div>
@@ -417,6 +434,7 @@ function frame(now) {
     const mx = stick.active && Math.hypot(stick.x, stick.y) > 0.15 ? stick.x : kb.x;
     const my = stick.active && Math.hypot(stick.x, stick.y) > 0.15 ? stick.y : kb.y;
 
+    if (pressed.attack) telegram.haptic('light');
     step(game, dt, {
       mx,
       my,
@@ -495,6 +513,14 @@ window.addEventListener('resize', () => renderer.resize());
 /* -------------------------------------------------------------------- boot */
 
 renderer.resize();
+telegram.init({
+  onBack: () => {
+    if (running) togglePause();
+    else if (paused) togglePause(false);
+  },
+  onResize: () => renderer.resize(),
+});
+telegram.setBackVisible(false);
 refreshTitle();
 showScreen('title');
 
@@ -508,6 +534,7 @@ requestAnimationFrame(frame);
 // Test hook: lets an automated browser check read state and drive the game
 // without touching gameplay code.
 window.__ember = {
+  telegram,
   get state() {
     return game;
   },
