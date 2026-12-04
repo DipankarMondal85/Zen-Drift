@@ -431,6 +431,26 @@ def create_app(
             return json_error(500, "Internal server error")
         return JSONResponse({"success": True})
 
+    # ---- diagnostics ----------------------------------------------------
+    # Which deployment is this, and did the token reach it? Names only, never
+    # a value, so it is safe to leave in place.
+
+    @app.get("/api/diag")
+    def diag() -> JSONResponse:
+        commit = (os.getenv("VERCEL_GIT_COMMIT_SHA") or "")[:7]
+        telegram = sorted(k for k in os.environ if k.upper().startswith("TELEGRAM"))
+        return JSONResponse(
+            {
+                "commit": commit or None,
+                "vercelEnv": os.getenv("VERCEL_ENV") or None,
+                "telegramNames": telegram,
+                "botTokenPresent": bool(app.state.bot_token),
+                "botTokenLooksValid": bool(
+                    re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", app.state.bot_token or "")
+                ),
+            }
+        )
+
     @app.get("/api/{rest:path}")
     def unknown_api(rest: str) -> JSONResponse:
         return json_error(404, "Not found")
