@@ -19,7 +19,9 @@
 |---|---|---|---|---|---|
 | `WASD` / arrows | `J` / `Space` | `Shift` | `E` | `Q` | `Esc` |
 
-Phone: thumb stick + three buttons. Portrait and landscape both work.
+Phone: a thumb stick on the left, Attack / Dodge / Potion on the right — every one of them
+a separate button you can drag wherever your thumbs want it (**Move buttons**, saved per
+device). Portrait and landscape both work, and the minimap sits top-right on phones.
 
 ## Three languages, three jobs
 

@@ -50,12 +50,13 @@
 
     <!-- ---------------------------------------------------- touch controls -->
     <div class="touch hidden" id="touch">
-      <div class="stick" id="stick"><i class="knob" id="knob"></i></div>
-      <div class="buttons">
-        <button class="rbtn attack" id="btnAttack" type="button">Attack</button>
-        <button class="rbtn dodge" id="btnDodge" type="button">Dodge</button>
-        <button class="rbtn potion" id="btnPotion" type="button">Potion</button>
-      </div>
+      <div class="stick" id="stick" data-control="stick"><i class="knob" id="knob"></i></div>
+      <button class="rbtn attack" id="btnAttack" data-control="attack" type="button">Attack</button>
+      <button class="rbtn dodge" id="btnDodge" data-control="dodge" type="button">Dodge</button>
+      <button class="rbtn potion" id="btnPotion" data-control="potion" type="button">Potion</button>
+      <button class="layout-btn" id="btnLayout" type="button">Move buttons</button>
+      <button class="layout-btn done hidden" id="btnLayoutDone" type="button">Done</button>
+      <button class="layout-btn reset hidden" id="btnLayoutReset" type="button">Reset</button>
     </div>
 
     <!-- ------------------------------------------------------------ title -->
@@ -67,7 +68,7 @@
           down.
         </p>
         <label class="field">
-          <span>Hero name</span>
+          <span>Player name</span>
           <input id="heroName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Wanderer" />
         </label>
         <div class="row">
@@ -130,7 +131,7 @@
       </div>
     </section>
 
-    <p class="stamp">ZenDrift <span id="build">v2.5.0</span> · by Kiran Mondal</p>
+    <p class="stamp">ZenDrift <span id="build">v2.6.0</span> · by Kiran Mondal</p>
 
     <script type="module" src="/main.js?v=3"></script>
   </body>

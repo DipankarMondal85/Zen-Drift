@@ -5,7 +5,7 @@ import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 import { createLive } from '/live.js';
 
-const VERSION = 'v2.5.0';
+const VERSION = 'v2.6.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
@@ -31,8 +31,15 @@ const el = {
   hint: document.getElementById('hint'),
   toasts: document.getElementById('toasts'),
   touch: document.getElementById('touch'),
+  touch: document.getElementById('touch'),
   stick: document.getElementById('stick'),
   knob: document.getElementById('knob'),
+  btnAttack: document.getElementById('btnAttack'),
+  btnDodge: document.getElementById('btnDodge'),
+  btnPotion: document.getElementById('btnPotion'),
+  btnLayout: document.getElementById('btnLayout'),
+  btnLayoutDone: document.getElementById('btnLayoutDone'),
+  btnLayoutReset: document.getElementById('btnLayoutReset'),
   heroName: document.getElementById('heroName'),
   build: document.getElementById('build'),
   updateBanner: document.getElementById('updateBanner'),
@@ -69,6 +76,174 @@ const camera = { x: 0, y: 0 };
 const keys = new Set();
 const pressed = { attack: false, dodge: false, interact: false, potion: false };
 const stick = { x: 0, y: 0, active: false, id: null };
+
+/* ------------------------------------------------------- touch layout ---
+   Every control is a separate button the player can drag anywhere: left thumb
+   drives the stick, right thumb everything else. Positions live in
+   localStorage, so a phone keeps its own arrangement. */
+
+const LAYOUT_KEY = 'zendrift_layout_v1';
+const BASE_SIZE = { stick: 140, attack: 96, dodge: 68, potion: 68 };
+const CONTROLS = {
+  stick: el.stick,
+  attack: el.btnAttack,
+  dodge: el.btnDodge,
+  potion: el.btnPotion,
+};
+let layout = null;
+let customLayout = false;
+let editing = false;
+
+function controlScale() {
+  const h = window.innerHeight;
+  if (h < 420) return 0.72;
+  if (h < 520) return 0.82;
+  if (h < 640) return 0.92;
+  return 1;
+}
+
+const MIN_TAP = 56;   // anything smaller than this is hard to hit with a thumb
+const MIN_STICK = 96;
+
+function sizeOf(name) {
+  const scaled = Math.round(BASE_SIZE[name] * controlScale());
+  const floor = name === 'stick' ? MIN_STICK : MIN_TAP;
+  return Math.max(floor, scaled);
+}
+
+function defaultLayout() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const m = 14;
+  const a = sizeOf('attack');
+  const s = sizeOf('stick');
+  const d = sizeOf('dodge');
+  const p = sizeOf('potion');
+  const gap = 10;
+  return {
+    stick: { x: m + 4, y: H - m - s },
+    attack: { x: W - m - a, y: H - m - a },
+    dodge: { x: W - m - a - gap - d, y: H - m - d },
+    potion: { x: W - m - p, y: H - m - a - gap - p },
+  };
+}
+
+function clampLayout() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  for (const name of Object.keys(CONTROLS)) {
+    const size = sizeOf(name);
+    const pos = layout[name] || { x: 0, y: 0 };
+    pos.x = Math.min(Math.max(4, pos.x), Math.max(4, W - size - 4));
+    pos.y = Math.min(Math.max(4, pos.y), Math.max(4, H - size - 4));
+    layout[name] = pos;
+  }
+}
+
+function applyLayout() {
+  for (const [name, node] of Object.entries(CONTROLS)) {
+    const size = sizeOf(name);
+    node.style.width = `${size}px`;
+    node.style.height = `${size}px`;
+    node.style.left = `${Math.round(layout[name].x)}px`;
+    node.style.top = `${Math.round(layout[name].y)}px`;
+  }
+}
+
+function saveLayout() {
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    /* private mode: the layout just won't persist */
+  }
+}
+
+function resetLayout() {
+  layout = defaultLayout();
+  customLayout = false;
+  clampLayout();
+  applyLayout();
+  try {
+    localStorage.removeItem(LAYOUT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function setEditing(on) {
+  editing = on;
+  el.touch.classList.toggle('editing', on);
+  el.btnLayout.classList.toggle('hidden', on);
+  el.btnLayoutDone.classList.toggle('hidden', !on);
+  el.btnLayoutReset.classList.toggle('hidden', !on);
+  if (on) {
+    clampLayout();
+    applyLayout();
+  }
+}
+
+function attachDrag(name, node) {
+  let dragging = false;
+  let pointerId = null;
+  let grabX = 0;
+  let grabY = 0;
+
+  node.addEventListener('pointerdown', (e) => {
+    if (!editing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragging = true;
+    pointerId = e.pointerId;
+    node.setPointerCapture(e.pointerId);
+    grabX = e.clientX - layout[name].x;
+    grabY = e.clientY - layout[name].y;
+  });
+
+  node.addEventListener('pointermove', (e) => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    e.preventDefault();
+    layout[name].x = e.clientX - grabX;
+    layout[name].y = e.clientY - grabY;
+    clampLayout();
+    applyLayout();
+  });
+
+  const end = (e) => {
+    if (!dragging || (e && e.pointerId !== undefined && e.pointerId !== pointerId)) return;
+    dragging = false;
+    pointerId = null;
+    saveLayout();
+    customLayout = true;
+  };
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
+}
+
+function initLayout() {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (raw) {
+      layout = JSON.parse(raw);
+      customLayout = true;
+    }
+  } catch {
+    layout = null;
+  }
+  if (!layout || !layout.stick) {
+    layout = defaultLayout();
+    customLayout = false;
+  }
+  clampLayout();
+  applyLayout();
+  for (const [name, node] of Object.entries(CONTROLS)) attachDrag(name, node);
+}
+
+el.btnLayout.addEventListener('click', () => setEditing(true));
+el.btnLayoutDone.addEventListener('click', () => setEditing(false));
+el.btnLayoutReset.addEventListener('click', () => {
+  resetLayout();
+  setEditing(false);
+});
 
 /* ------------------------------------------------------------------ input */
 
@@ -160,6 +335,7 @@ function stickMove(e) {
 }
 
 el.stick.addEventListener('pointerdown', (e) => {
+  if (editing) return;
   stick.active = true;
   stick.id = e.pointerId;
   el.stick.setPointerCapture(e.pointerId);
@@ -168,7 +344,7 @@ el.stick.addEventListener('pointerdown', (e) => {
 });
 
 el.stick.addEventListener('pointermove', (e) => {
-  if (stick.active && e.pointerId === stick.id) stickMove(e);
+  if (!editing && stick.active && e.pointerId === stick.id) stickMove(e);
 });
 
 function endStick(e) {
@@ -188,6 +364,7 @@ function bindButton(id, action) {
   const node = document.getElementById(id);
   node.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (editing) return;
     pressed[action] = true;
   });
 }
@@ -533,14 +710,25 @@ document.getElementById('btnAgain').addEventListener('click', () => {
 document.getElementById('btnTitle').addEventListener('click', () => backToTitle());
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && running && !paused) togglePause(true);
+  if (document.hidden) {
+    writeSave(); // leaving the tab must not cost the run
+    if (running && !paused) togglePause(true);
+  }
 });
 
-window.addEventListener('resize', () => renderer.resize());
+window.addEventListener('pagehide', writeSave);
+
+window.addEventListener('resize', () => {
+  renderer.resize();
+  if (!customLayout) layout = defaultLayout();
+  clampLayout();
+  applyLayout();
+});
 
 /* -------------------------------------------------------------------- boot */
 
 renderer.resize();
+initLayout();
 startLive();
 telegram.init({
   onBack: () => {
@@ -560,14 +748,15 @@ async function startLive() {
   let wsUrl = '';
   let realtime = true;
   try {
-    const res = await fetch('/api/config');
-    if (res.ok) {
-      const cfg = await res.json();
-      wsUrl = cfg.wsUrl || '';
-      realtime = cfg.realtime !== false;
-    }
+    const res = await fetch('/api/config', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const cfg = await res.json();
+    wsUrl = cfg.wsUrl || '';
+    realtime = cfg.realtime !== false;
   } catch {
-    /* config is optional: fall back to same-origin */
+    // No config means we cannot know where the socket is; stay on REST rather
+    // than hammering a same-origin /ws that may not exist.
+    realtime = false;
   }
 
   // Serverless deployments have no socket: go straight to REST, quietly.

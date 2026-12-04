@@ -29,7 +29,7 @@ class DatabaseUnavailable(RuntimeError):
 MAX_BODY_BYTES = 8 * 1024
 TOP_LIMIT = 10
 SERVER_NAME = "python-fastapi"
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 
 STARTED_AT = time.time()
 

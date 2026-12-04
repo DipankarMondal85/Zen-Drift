@@ -689,17 +689,21 @@ export function createRenderer(canvas) {
 
   function drawMinimap(state) {
     if (!minimap) return;
-    const scale = 2.4;
+    // Phones get a small map in the top-right corner (the bottom belongs to
+    // the thumbs); a desktop gets a big one in the bottom-right.
+    const portrait = H > W;
+    const scale = W < 700 ? (portrait ? 1.2 : 1.5) : 2.4;
     const mw = MAP_W * scale;
     const mh = MAP_H * scale;
-    const pad = 14;
+    const pad = W < 700 ? 8 : 14;
     const x = W - mw - pad;
-    const y = H - mh - pad;
+    const y = pad;
 
     ctx.save();
-    ctx.globalAlpha = 0.82;
+    ctx.globalAlpha = 0.86;
     ctx.fillStyle = 'rgba(6, 10, 18, 0.75)';
     ctx.fillRect(x - 4, y - 4, mw + 8, mh + 8);
+    ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(minimap, x, y, mw, mh);
     ctx.globalAlpha = 1;
@@ -762,9 +766,7 @@ export function createRenderer(canvas) {
     drawProjectiles(state, cam);
     drawFloats(state, cam);
     drawVignette(state);
-    // The minimap needs room in both directions; on phones and in landscape the
-    // HUD carries the boss bar instead.
-    if (W >= 700 && H >= 560) drawMinimap(state);
+    drawMinimap(state);
   }
 
   return { resize, draw, get size() { return { W, H }; } };

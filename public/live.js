@@ -22,6 +22,7 @@ export function createLive(options = {}) {
 
   let socket = null;
   let attempts = 0;
+  let failures = 0;
   let stopped = false;
   let inflight = null;
   let pingTimer = null;
@@ -88,6 +89,7 @@ export function createLive(options = {}) {
 
     socket.addEventListener('open', () => {
       attempts = 0;
+      failures = 0;
       setStatus('live');
       try {
         socket.send(JSON.stringify({ type: 'hello' }));
@@ -109,6 +111,12 @@ export function createLive(options = {}) {
       clearInterval(pingTimer);
       setStatus('off');
       settle(false, new Error('Realtime connection closed'));
+      failures += 1;
+      if (failures >= 3) {
+        // This host has no socket: fall back to REST and stay quiet.
+        stopped = true;
+        return;
+      }
       scheduleReconnect();
     });
 
