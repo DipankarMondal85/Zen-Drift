@@ -14,7 +14,13 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from backend.app import Entry, Limiter, create_app, validate_entry  # noqa: E402
+from backend.app import (  # noqa: E402
+    DatabaseUnavailable,
+    Entry,
+    Limiter,
+    create_app,
+    validate_entry,
+)
 from backend.db import normalize_dsn  # noqa: E402
 
 
@@ -264,3 +270,53 @@ def test_normalize_dsn():
     assert normalize_dsn("host=localhost dbname=zen") == "host=localhost dbname=zen"
     with pytest.raises(ValueError):
         normalize_dsn("")
+
+
+# --------------------------------------------------------------------------- #
+# A database that is down is a 503, not a 500.
+# --------------------------------------------------------------------------- #
+
+class DownStore:
+    def ping(self):
+        raise DatabaseUnavailable("database unavailable")
+
+    def top(self, limit=10):
+        raise DatabaseUnavailable("database unavailable")
+
+    def save(self, entry):
+        raise DatabaseUnavailable("database unavailable")
+
+
+def test_list_legends_503_when_database_is_unreachable(static_dir):
+    response = make_client(DownStore(), static_dir).get("/api/legends")
+    assert response.status_code == 503
+    assert "unreachable" in response.json()["error"]
+
+
+def test_save_legend_503_when_database_is_unreachable(static_dir):
+    response = make_client(DownStore(), static_dir).post(
+        "/api/legends", json={"heroName": "A", "level": 2, "runSeconds": 10, "kills": 1}
+    )
+    assert response.status_code == 503
+
+
+def test_lazy_store_fails_fast_inside_the_cooldown(monkeypatch):
+    from backend import db as dbmod
+
+    attempts = {"n": 0}
+
+    class Boom:
+        def __init__(self, dsn, **kwargs):
+            attempts["n"] += 1
+            raise RuntimeError("cannot connect")
+
+    monkeypatch.setattr(dbmod, "PostgresStore", Boom)
+    store = dbmod.LazyStore("postgresql://user@127.0.0.1:1/none", cache_seconds=0, cooldown=60)
+
+    with pytest.raises(DatabaseUnavailable):
+        store.top(5)
+    assert attempts["n"] == 1
+
+    with pytest.raises(DatabaseUnavailable):
+        store.top(5)
+    assert attempts["n"] == 1, "a second call inside the cooldown must not reconnect"

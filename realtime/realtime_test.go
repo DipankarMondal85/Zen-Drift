@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -458,5 +459,53 @@ func TestHandshakeRefusesForeignOrigin(t *testing.T) {
 	}
 	if !strings.Contains(status, "400") {
 		t.Fatalf("expected 400 for a foreign origin, got %q", strings.TrimSpace(status))
+	}
+}
+
+/* --------------------------------------------------------- lazy store */
+
+func TestLazyStoreRecoversAfterTheDatabaseComesBack(t *testing.T) {
+	attempts := 0
+	store := newLazyStore("dsn", quietLogger())
+	store.cooldown = 0 // retry immediately for the test
+	store.connect = func(string, *slog.Logger) (*postgres, error) {
+		attempts++
+		if attempts < 3 {
+			return nil, errors.New("database down")
+		}
+		return &postgres{}, nil
+	}
+
+	if _, err := store.get(); err == nil {
+		t.Fatal("first attempt should fail")
+	}
+	if _, err := store.get(); err == nil {
+		t.Fatal("second attempt should fail")
+	}
+	if _, err := store.get(); err != nil {
+		t.Fatalf("third attempt should succeed, got %v", err)
+	}
+	if attempts != 3 {
+		t.Fatalf("connect called %d times, want 3", attempts)
+	}
+}
+
+func TestLazyStoreHonoursTheCooldown(t *testing.T) {
+	attempts := 0
+	store := newLazyStore("dsn", quietLogger())
+	store.cooldown = time.Minute
+	store.connect = func(string, *slog.Logger) (*postgres, error) {
+		attempts++
+		return nil, errors.New("database down")
+	}
+
+	if _, err := store.get(); err == nil {
+		t.Fatal("expected a failure")
+	}
+	if _, err := store.get(); err == nil {
+		t.Fatal("expected a failure")
+	}
+	if attempts != 1 {
+		t.Fatalf("connect called %d times inside the cooldown, want 1", attempts)
 	}
 }

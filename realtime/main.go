@@ -60,13 +60,11 @@ func main() {
 
 	var store Store
 	if url := os.Getenv("DATABASE_URL"); url != "" {
-		pg, err := newPostgres(url, logger)
-		if err != nil {
-			logger.Error("database unavailable, realtime scores disabled", "err", err)
-		} else {
-			store = pg
-			defer store.Close()
-		}
+		// Lazy: a database that is asleep at boot must not disable the gateway
+		// for its whole lifetime.
+		lazy := newLazyStore(url, logger)
+		store = lazy
+		defer lazy.Close()
 	} else {
 		logger.Warn("DATABASE_URL is not set — the gateway will not store scores")
 	}

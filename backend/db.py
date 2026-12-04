@@ -14,9 +14,13 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import psycopg
 from psycopg_pool import ConnectionPool
 
-from .app import CachedStore, Entry
+from .app import CachedStore, DatabaseUnavailable, Entry
 
 log = logging.getLogger("zendrift.db")
+
+# Short on purpose: a request should never hang on a dead database.
+CONNECT_TIMEOUT = 3.0
+FAILURE_COOLDOWN = 5.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS legends (
@@ -59,25 +63,48 @@ class LazyStore:
     poison the whole instance, so the connection is deferred and retried.
     """
 
-    def __init__(self, dsn: str, *, cache_seconds: float = 2.0) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        cache_seconds: float = 2.0,
+        cooldown: float = FAILURE_COOLDOWN,
+    ) -> None:
         self._dsn = dsn
         self._cache_seconds = cache_seconds
+        self._cooldown = cooldown
         self._store: PostgresStore | CachedStore | None = None
+        self._retry_at = 0.0
 
     def _connect(self) -> "PostgresStore | CachedStore":
-        if self._store is None:
+        if self._store is not None:
+            return self._store
+        if time.monotonic() < self._retry_at:
+            # We tried moments ago and the database was down: fail fast instead
+            # of making every request wait for the connect timeout.
+            raise DatabaseUnavailable("database unavailable, retrying shortly")
+        try:
             store: PostgresStore | CachedStore = PostgresStore(self._dsn)
-            if self._cache_seconds > 0:
-                store = CachedStore(store, ttl=self._cache_seconds)
-            self._store = store
-        return self._store
+        except Exception as exc:
+            self._retry_at = time.monotonic() + self._cooldown
+            raise DatabaseUnavailable(str(exc)) from exc
+        if self._cache_seconds > 0:
+            store = CachedStore(store, ttl=self._cache_seconds)
+        self._store = store
+        return store
 
-    def _call(self, name: str, *args):
+    def _call(self, name: str, *args, retry: bool = True):
         try:
             return getattr(self._connect(), name)(*args)
+        except DatabaseUnavailable:
+            raise
         except Exception:
-            # One retry with a fresh connection, then let the error through.
+            # The connection went away: drop it and try once with a fresh one.
+            # Writes are not retried, so a half-finished insert cannot double.
             self._store = None
+            self._retry_at = 0.0
+            if not retry:
+                raise
             return getattr(self._connect(), name)(*args)
 
     def ping(self) -> None:
@@ -87,7 +114,7 @@ class LazyStore:
         return self._call("top", limit)
 
     def save(self, entry: Entry) -> int:
-        return self._call("save", entry)
+        return self._call("save", entry, retry=False)
 
     def close(self) -> None:
         if self._store is not None:
@@ -98,39 +125,56 @@ class LazyStore:
 class PostgresStore:
     def __init__(self, dsn: str, *, max_size: int = 5) -> None:
         self._dsn = normalize_dsn(dsn)
-        self._pool = ConnectionPool(
-            self._dsn, min_size=1, max_size=max_size, open=False, timeout=10
-        )
+        self._max_size = max_size
+        self._pool: ConnectionPool | None = None
         self._schema_lock = threading.Lock()
         self._schema_ready = False
-        self._open_with_retry()
+        self._connect()
 
     # -- lifecycle -------------------------------------------------------- #
 
-    def _open_with_retry(self) -> None:
+    def _connect(self) -> None:
+        """Open a pool, retrying with a *new* pool each time.
+
+        A closed psycopg pool cannot be reopened ("pool has already been
+        opened/closed and cannot be reused"), so every attempt builds one.
+        """
         last: Exception | None = None
-        for attempt in range(1, 4):
+        for attempt in range(1, 3):
+            pool = ConnectionPool(
+                self._dsn,
+                min_size=1,
+                max_size=self._max_size,
+                open=False,
+                timeout=CONNECT_TIMEOUT,
+            )
             try:
-                self._pool.open()
-                with self._pool.connection(timeout=10) as conn:
+                pool.open()
+                with pool.connection(timeout=CONNECT_TIMEOUT) as conn:
                     conn.execute("SELECT 1")
+                self._pool = pool
                 self._ensure_schema()
                 return
             except Exception as exc:  # noqa: BLE001 - retried below
                 last = exc
                 log.warning("database attempt %d failed: %s", attempt, exc)
-                self._pool.close()
-                time.sleep(0.4 * attempt)
+                try:
+                    pool.close()
+                except Exception:  # noqa: BLE001 - already closed
+                    pass
+                time.sleep(0.3 * attempt)
         raise RuntimeError(f"could not reach the database: {last}")
 
     def close(self) -> None:
-        self._pool.close()
+        if self._pool is not None:
+            self._pool.close()
+            self._pool = None
 
     def _ensure_schema(self) -> None:
         with self._schema_lock:
             if self._schema_ready:
                 return
-            with self._pool.connection(timeout=10) as conn:
+            with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
                 conn.execute(SCHEMA)
                 conn.commit()
             self._schema_ready = True
@@ -138,13 +182,13 @@ class PostgresStore:
     # -- queries ---------------------------------------------------------- #
 
     def ping(self) -> None:
-        with self._pool.connection(timeout=5) as conn:
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
             conn.execute("SELECT 1")
         self._ensure_schema()
 
     def top(self, limit: int = 10) -> list[Entry]:
         self._ensure_schema()
-        with self._pool.connection(timeout=5) as conn:
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
             rows = conn.execute(
                 """
                 SELECT hero_name, level, run_seconds, kills
@@ -158,7 +202,7 @@ class PostgresStore:
 
     def save(self, entry: Entry) -> int:
         self._ensure_schema()
-        with self._pool.connection(timeout=5) as conn:
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
             row = conn.execute(
                 """
                 INSERT INTO legends (hero_name, level, run_seconds, kills)

@@ -22,6 +22,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+class DatabaseUnavailable(RuntimeError):
+    """The database cannot be reached right now — a 503, not a bug."""
+
+
 MAX_BODY_BYTES = 8 * 1024
 TOP_LIMIT = 10
 SERVER_NAME = "python-fastapi"
@@ -240,6 +244,8 @@ def create_app(
             return JSONResponse([])
         try:
             rows = current.top(TOP_LIMIT)
+        except DatabaseUnavailable:
+            return json_error(503, "Hall of Legends is unreachable right now")
         except Exception:  # noqa: BLE001
             return json_error(500, "Internal server error")
         return JSONResponse([row.as_dict() for row in rows])
@@ -278,6 +284,8 @@ def create_app(
 
         try:
             new_id = current.save(entry)
+        except DatabaseUnavailable:
+            return json_error(503, "Hall of Legends is unreachable right now")
         except Exception:  # noqa: BLE001
             return json_error(500, "Internal server error")
         return JSONResponse({"success": True, "id": new_id})

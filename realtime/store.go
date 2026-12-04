@@ -33,6 +33,9 @@ type Store interface {
 	Close() error
 }
 
+// errNoDatabase means "not connected yet"; the caller turns it into a message.
+var errNoDatabase = errors.New("database unavailable")
+
 /* -------------------------------------------------------------- postgres */
 
 type postgres struct {
@@ -185,6 +188,94 @@ func (p *postgres) Save(ctx context.Context, entry Entry) (int64, error) {
 
 func (p *postgres) Close() error {
 	return p.db.Close()
+}
+
+/* ------------------------------------------------------------- lazy store */
+
+// lazyStore connects on first use and keeps retrying after a failure, so a
+// gateway that started while the database was down starts working again as
+// soon as it comes back — without a restart.
+type lazyStore struct {
+	dsn string
+	log *slog.Logger
+
+	mu       sync.Mutex
+	inner    *postgres
+	retryAt  time.Time
+	cooldown time.Duration
+	connect  func(string, *slog.Logger) (*postgres, error)
+}
+
+func newLazyStore(dsn string, log *slog.Logger) *lazyStore {
+	return &lazyStore{
+		dsn:      dsn,
+		log:      log,
+		cooldown: 5 * time.Second,
+		connect:  newPostgres,
+	}
+}
+
+func (l *lazyStore) get() (*postgres, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	if l.inner != nil {
+		return l.inner, nil
+	}
+	if time.Now().Before(l.retryAt) {
+		return nil, errNoDatabase
+	}
+	inner, err := l.connect(l.dsn, l.log)
+	if err != nil {
+		l.retryAt = time.Now().Add(l.cooldown)
+		return nil, err
+	}
+	l.inner = inner
+	return inner, nil
+}
+
+func (l *lazyStore) Ping(ctx context.Context) error {
+	inner, err := l.get()
+	if err != nil {
+		return err
+	}
+	return inner.Ping(ctx)
+}
+
+func (l *lazyStore) Top(ctx context.Context, limit int) ([]Entry, error) {
+	inner, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	return inner.Top(ctx, limit)
+}
+
+func (l *lazyStore) Save(ctx context.Context, entry Entry) (int64, error) {
+	inner, err := l.get()
+	if err != nil {
+		return 0, err
+	}
+	id, err := inner.Save(ctx, entry)
+	if err != nil {
+		// Drop the connection so the next attempt reconnects.
+		l.mu.Lock()
+		if l.inner == inner {
+			l.inner = nil
+		}
+		l.mu.Unlock()
+	}
+	return id, err
+}
+
+func (l *lazyStore) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.inner != nil {
+		err := l.inner.Close()
+		l.inner = nil
+		return err
+	}
+	return nil
 }
 
 /* ------------------------------------------------------------ validation */
