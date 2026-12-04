@@ -2,6 +2,7 @@
 
 import { createGame, step, serialize, revive, equipItemById } from '/engine/game.js';
 import { ITEMS, itemById } from '/engine/items.js';
+import { ABILITIES } from '/engine/game.js';
 import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 import { createLive } from '/live.js';
@@ -104,12 +105,14 @@ const stick = { x: 0, y: 0, active: false, id: null };
    localStorage, so a phone keeps its own arrangement. */
 
 const LAYOUT_KEY = 'zendrift_layout_v1';
-const BASE_SIZE = { stick: 140, attack: 96, dodge: 68, potion: 68 };
+const BASE_SIZE = { stick: 140, attack: 96, dodge: 68, potion: 68, skill1: 64, skill2: 64 };
 const CONTROLS = {
   stick: el.stick,
   attack: el.btnAttack,
   dodge: el.btnDodge,
   potion: el.btnPotion,
+  skill1: document.getElementById('btnSkill1'),
+  skill2: document.getElementById('btnSkill2'),
 };
 let layout = null;
 let customLayout = false;
@@ -141,11 +144,14 @@ function defaultLayout() {
   const d = sizeOf('dodge');
   const p = sizeOf('potion');
   const gap = 10;
+  const k = sizeOf('skill1');
   return {
     stick: { x: m + 4, y: H - m - s },
     attack: { x: W - m - a, y: H - m - a },
     dodge: { x: W - m - a - gap - d, y: H - m - d },
     potion: { x: W - m - p, y: H - m - a - gap - p },
+    skill1: { x: W - m - a - gap - k, y: H - m - a - gap - k },
+    skill2: { x: W - m - a - gap - 2 * k - gap, y: H - m - a - gap - k },
   };
 }
 
@@ -307,6 +313,14 @@ window.addEventListener('keydown', (e) => {
     case 'q':
     case 'Q':
       pressed.potion = true;
+      break;
+    case '1':
+      pressed.skill = 'whirl';
+      e.preventDefault();
+      break;
+    case '2':
+      pressed.skill = 'nova';
+      e.preventDefault();
       break;
     case 'i':
     case 'I':
@@ -721,13 +735,14 @@ function startGame(save = null) {
   victorySent = false;
   saveTimer = 0;
   keys.clear();
-  Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false });
+  Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false, skill: null });
   Object.assign(stick, { x: 0, y: 0, active: false });
   camera.x = game.player.x - renderer.size.W / 2;
   camera.y = game.player.y - renderer.size.H / 2;
   showScreen(null);
   telegram.setBackVisible(true);
   updateHud();
+  updateSkillButtons();
   if (save) toast(`Welcome back, ${heroName()}`, 'chest');
   else toast('The Ember Warden stirs in the north-east', 'boss');
   writeSave();
@@ -802,6 +817,16 @@ function openBag() {
 function closeBag() {
   paused = false;
   showScreen(null);
+}
+
+for (const [control, id] of [['skill1', 'whirl'], ['skill2', 'nova']]) {
+  const node = CONTROLS[control];
+  if (!node) continue;
+  node.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    pressed.skill = id;
+  });
 }
 
 el.btnBag.addEventListener('click', () => (paused ? closeBag() : openBag()));
@@ -961,6 +986,27 @@ function refreshTitle() {
 
 /* --------------------------------------------------------------- HUD/flow */
 
+/* Abilities: greyed until the level, then a countdown while they recharge. */
+function updateSkillButtons() {
+  if (!game || !game.player) return;
+  const pairs = [['skill1', 'whirl'], ['skill2', 'nova']];
+  for (const [control, id] of pairs) {
+    const node = CONTROLS[control];
+    if (!node) continue;
+    const ability = ABILITIES[id];
+    const level = game.player.level || 1;
+    const left = (game.player.skillCd && game.player.skillCd[id]) || 0;
+    const locked = level < ability.unlock;
+    node.classList.toggle('locked', locked);
+    node.classList.toggle('cooling', !locked && left > 0);
+    node.textContent = locked
+      ? `Lv${ability.unlock}`
+      : left > 0
+        ? `${Math.ceil(left)}s`
+        : ability.name;
+  }
+}
+
 function updateHud() {
   if (!game) return;
   const p = game.player;
@@ -1040,6 +1086,7 @@ function frame(now) {
     const mx = stick.active && Math.hypot(stick.x, stick.y) > 0.15 ? stick.x : kb.x;
     const my = stick.active && Math.hypot(stick.x, stick.y) > 0.15 ? stick.y : kb.y;
 
+    if (pressed.skill) telegram.haptic('medium');
     if (pressed.attack) telegram.haptic('light');
     step(game, dt, {
       mx,
@@ -1048,8 +1095,9 @@ function frame(now) {
       dodge: pressed.dodge,
       interact: pressed.interact,
       potion: pressed.potion,
+      skill: pressed.skill,
     });
-    Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false });
+    Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false, skill: null });
 
     drainEvents();
     handlePhase();
@@ -1073,7 +1121,10 @@ function frame(now) {
 
   if (game) {
     renderer.draw(game, camera, now);
-    if (running) updateHud();
+    if (running) {
+      updateHud();
+      updateSkillButtons();
+    }
   }
 
   requestAnimationFrame(frame);

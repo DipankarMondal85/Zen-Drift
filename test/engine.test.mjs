@@ -21,6 +21,7 @@ import {
   SOLID_TILES,
 } from '../public/engine/world.js';
 import { ITEMS, itemById, weaponBonus, outfitBonus } from '../public/engine/items.js';
+import { ABILITIES, abilityReady, castSkill } from '../public/engine/game.js';
 import {
   createGame,
   step,
@@ -626,4 +627,63 @@ test('the bag survives a save and a reload', () => {
   assert.equal(reloaded.player.equipped.weapon, 'blade_ember');
   assert.equal(reloaded.player.equipped.outfit, 'cloth_plate');
   assert.equal(weaponBonus(reloaded), ITEMS.blade_ember.atk);
+});
+
+
+/* ------------------------------------------------------------- abilities */
+
+test('abilities unlock with level and then recharge', () => {
+  const state = createGame({ seed: 11 });
+  assert.equal(abilityReady(state, 'whirl').ok, false, 'locked at level 1');
+  assert.match(abilityReady(state, 'whirl').reason, /level 2/);
+
+  state.player.level = 2;
+  assert.equal(abilityReady(state, 'whirl').ok, true);
+
+  assert.equal(castSkill(state, 'whirl').ok, true);
+  assert.ok(state.player.skillCd.whirl > 0, 'a cooldown starts');
+  assert.equal(castSkill(state, 'whirl').ok, false, 'cannot be spammed');
+
+  for (let i = 0; i < 60 * 9; i++) step(state, DT, {});
+  assert.equal(abilityReady(state, 'whirl').ok, true, 'ready again after the cooldown');
+});
+
+test('whirl hits every monster around the hero, once each', () => {
+  const state = createGame({ seed: 11 });
+  const p = state.player;
+  p.level = 3;
+  const ring = state.monsters.slice(0, 3);
+  ring.forEach((m, i) => {
+    m.x = p.x + Math.cos((i / 3) * Math.PI * 2) * 40;
+    m.y = p.y + Math.sin((i / 3) * Math.PI * 2) * 40;
+    m.hp = 400;
+    m.maxHp = 400;
+    m.invuln = 0;
+  });
+  const before = ring.map((m) => m.hp);
+  const result = castSkill(state, 'whirl');
+  assert.equal(result.hits, 3);
+  ring.forEach((m, i) => assert.ok(m.hp < before[i], 'each one took damage'));
+});
+
+test('an ability leaves the monsters outside its radius alone', () => {
+  const state = createGame({ seed: 11 });
+  const p = state.player;
+  p.level = 3;
+  const far = state.monsters[0];
+  far.x = p.x + 400;
+  far.y = p.y;
+  far.hp = 300;
+  far.invuln = 0;
+  castSkill(state, 'whirl');
+  assert.equal(far.hp, 300, 'out of reach');
+});
+
+test('nova waits for level 5', () => {
+  const state = createGame({ seed: 11 });
+  state.player.level = 4;
+  assert.equal(abilityReady(state, 'nova').ok, false);
+  state.player.level = 5;
+  assert.equal(abilityReady(state, 'nova').ok, true);
+  assert.ok(ABILITIES.nova.cooldown > ABILITIES.whirl.cooldown, 'the stronger one recharges slower');
 });

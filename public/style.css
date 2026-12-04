@@ -479,6 +479,21 @@ body {
   padding: 0 6px;
 }
 
+.rbtn.skill {
+  background: rgba(72, 58, 120, 0.62);
+  border-color: rgba(170, 150, 255, 0.45);
+  font-size: 11.5px;
+}
+
+.rbtn.skill.locked {
+  opacity: 0.42;
+  background: rgba(30, 32, 44, 0.6);
+}
+
+.rbtn.skill.cooling {
+  color: rgba(230, 236, 248, 0.55);
+}
+
 .rbtn.attack {
   background: rgba(60, 110, 180, 0.55);
   border-color: rgba(140, 200, 255, 0.5);

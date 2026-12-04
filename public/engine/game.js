@@ -24,6 +24,29 @@ import {
   TILE,
 } from './world.js';
 
+export const ABILITIES = {
+  whirl: {
+    id: 'whirl',
+    name: 'Whirl',
+    key: '1',
+    unlock: 2,
+    cooldown: 8,
+    radius: 74,
+    mult: 1.5,
+    desc: 'A full circle of steel. Hits everything around you.',
+  },
+  nova: {
+    id: 'nova',
+    name: 'Nova',
+    key: '2',
+    unlock: 5,
+    cooldown: 18,
+    radius: 98,
+    mult: 1.2,
+    desc: 'Embers burst outward and shove the pack back.',
+  },
+};
+
 export const PLAYER = {
   r: 12,
   speed: 170,
@@ -122,6 +145,7 @@ export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
     dodgeCd: 0,
     dodgeDir: { x: 0, y: 1 },
     invuln: 0,
+    skillCd: { whirl: 0, nova: 0 },
     hurtFlash: 0,
     walkPhase: 0,
     alive: true,
@@ -161,6 +185,7 @@ function spawnMonster(state, spawn) {
     facing: 1,
     phase: 1,
     invuln: 0,
+    skillCd: { whirl: 0, nova: 0 },
     spawn,
     dead: false,
   };
@@ -302,6 +327,48 @@ function playerAttack(state) {
     if (Math.abs(delta) > PLAYER.attackArc / 2) continue;
     damageMonster(state, monster, p.atk + weaponBonus(state) + Math.random() * 3, p.x, p.y);
   }
+}
+
+/** Can this ability be used right now? */
+export function abilityReady(state, id) {
+  const ability = ABILITIES[id];
+  const p = state.player;
+  if (!ability) return { ok: false, reason: 'No such ability' };
+  if (p.level < ability.unlock) return { ok: false, reason: `Unlocks at level ${ability.unlock}` };
+  const left = (p.skillCd && p.skillCd[id]) || 0;
+  if (left > 0) return { ok: false, reason: `Ready in ${Math.ceil(left)}s` };
+  return { ok: true, reason: '' };
+}
+
+/** Fire an ability: everything inside its radius takes the hit. */
+export function castSkill(state, id) {
+  const check = abilityReady(state, id);
+  if (!check.ok) return check;
+  const ability = ABILITIES[id];
+  const p = state.player;
+  p.skillCd = p.skillCd || { whirl: 0, nova: 0 };
+  p.skillCd[id] = ability.cooldown;
+
+  const power = (p.atk + weaponBonus(state)) * ability.mult;
+  let hits = 0;
+  for (const monster of state.monsters) {
+    if (monster.dead) continue;
+    if (Math.hypot(monster.x - p.x, monster.y - p.y) > ability.radius + monster.r) continue;
+    damageMonster(state, monster, power + Math.random() * 3, p.x, p.y);
+    hits += 1;
+  }
+
+  state.floats.push({
+    x: p.x,
+    y: p.y - 26,
+    text: ability.name,
+    color: id === 'nova' ? '#ffb36b' : '#8fd0ff',
+    t: 0,
+    life: 0.9,
+    size: 16,
+  });
+  addEvent(state, 'skill', `${ability.name} — ${hits} hit${hits === 1 ? '' : 's'}`);
+  return { ok: true, hits };
 }
 
 function playerDodge(state, mx, my) {
@@ -725,6 +792,12 @@ export function step(state, dt, input = {}) {
   p.atkCd = Math.max(0, p.atkCd - dt);
   p.dodgeCd = Math.max(0, p.dodgeCd - dt);
   p.invuln = Math.max(0, p.invuln - dt);
+  if (p.skillCd) {
+    for (const key of Object.keys(p.skillCd)) {
+      p.skillCd[key] = Math.max(0, p.skillCd[key] - dt);
+    }
+  }
+  if (input.skill) castSkill(state, input.skill);
   p.hurtFlash = Math.max(0, p.hurtFlash - dt);
 
   let mx = input.mx || 0;
