@@ -53,7 +53,7 @@ export function xpForLevel(level) {
 
 /* --------------------------------------------------------------- creation */
 
-export function createGame({ seed = 1, save = null } = {}) {
+export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
   const world = generateWorld(seed);
   const state = {
     seed,
@@ -80,6 +80,7 @@ export function createGame({ seed = 1, save = null } = {}) {
   };
 
   state.player = {
+    gender: gender === 'f' ? 'f' : 'm',
     x: world.start.x,
     y: world.start.y,
     r: PLAYER.r,
@@ -728,6 +729,7 @@ export function serialize(state) {
     seed: state.seed,
     time: Math.round(state.time),
     player: {
+      gender: p.gender,
       x: Math.round(p.x),
       y: Math.round(p.y),
       hp: Math.round(p.hp),
@@ -750,6 +752,7 @@ export function applySave(state, save) {
   if (!save || save.version !== 1) return state;
   const p = state.player;
   const saved = save.player || {};
+  if (saved.gender === 'f' || saved.gender === 'm') p.gender = saved.gender;
   const spot = findOpenSpot(state.world, saved.x ?? p.x, saved.y ?? p.y, p.r);
   p.x = spot.x;
   p.y = spot.y;

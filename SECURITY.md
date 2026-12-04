@@ -26,6 +26,13 @@ random id generated in the browser.
   request bodies are capped (8 KB for a leaderboard entry, 16 KB for a save).
 - **Rate limits.** Per IP: 120 reads and 20 writes a minute on the API, 6 scores a minute
   per socket on the gateway.
+- **Telegram identity is verified.** Inside Telegram every save request carries the
+  signed `initData`; the server checks the HMAC-SHA256 signature with the bot token, reads
+  the user id from *that* payload, and refuses a save that belongs to anyone else (401/403).
+  Set `TELEGRAM_BOT_TOKEN` on the server to switch it on.
+- **Security headers on every response.** A strict `Content-Security-Policy` (self, plus
+  telegram.org for the SDK), `nosniff`, a referrer policy and a permissions policy that
+  turns off camera, microphone and location.
 - **No secrets in the client.** The only thing the browser is told is where the socket
   lives (`/api/config`). `DATABASE_URL` stays in the server environment.
 - **Small surface.** No file uploads, no user-generated HTML, no third-party scripts except
@@ -35,13 +42,11 @@ random id generated in the browser.
 
 ## Known limits — stated plainly
 
-1. **`initData` is not verified.** Inside Telegram the player id comes from the client.
-   Someone who edits their browser could claim another Telegram id and read that player's
-   save. Fixing it needs the bot token on the server and an HMAC-SHA256 check of
-   `initData` — planned, not done.
-2. **No authentication on the save endpoint.** Anyone with a player id can read or
-   overwrite that save. The data is a game position, so the exposure is progress, not
-   identity.
+1. **Verification is only as good as the token.** With `TELEGRAM_BOT_TOKEN` unset the
+   server cannot verify anything and falls back to the id the page sends. Check
+   `/api/version` → `telegramVerified: true` to confirm it is on.
+2. **Browser saves are per-device and unauthenticated.** A `dev:` save is protected only by
+   its random id, which is 32 hex characters. A `tg:` save always needs a valid signature.
 3. **The leaderboard is client-trusted.** A determined player can post an impossible run
    time. There is no server-side replay check.
 4. **Rate limits are per instance.** On serverless they reset with a cold start; they stop

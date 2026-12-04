@@ -33,6 +33,7 @@ def build():
         read_per_minute=int(os.getenv("READ_PER_MINUTE", "120")),
         write_per_minute=int(os.getenv("WRITE_PER_MINUTE", "20")),
         realtime=os.getenv("REALTIME_ENABLED", "false").lower() not in ("false", "0", "no"),
+        bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
     )
 
 

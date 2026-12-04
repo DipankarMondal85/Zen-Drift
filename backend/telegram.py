@@ -1,0 +1,106 @@
+"""Verification of Telegram WebApp `initData`.
+
+Telegram signs the payload it hands to a Mini App. Verifying that signature is
+what stops a client from claiming to be somebody else: the player id used for
+saves is taken from the *verified* payload, never from what the page asks for.
+
+Algorithm (Telegram's documented scheme):
+
+    secret_key = HMAC_SHA256(key="WebAppData", msg=<bot token>)
+    hash       = HMAC_SHA256(key=secret_key,  msg=<data_check_string>)
+
+where data_check_string is every `key=value` pair except `hash`, sorted by key
+and joined with newlines.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import time
+from urllib.parse import parse_qsl
+
+DEFAULT_MAX_AGE = 24 * 60 * 60  # a day; older payloads are refused
+
+
+class InitDataError(ValueError):
+    """The payload is missing, malformed, forged or stale."""
+
+
+def _secret_key(bot_token: str) -> bytes:
+    return hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
+
+
+def sign(data_check_string: str, bot_token: str) -> str:
+    """The hash Telegram would put on this payload. Used by the tests."""
+    return hmac.new(
+        _secret_key(bot_token), data_check_string.encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def verify_init_data(
+    init_data: str,
+    bot_token: str,
+    *,
+    max_age: int = DEFAULT_MAX_AGE,
+    now: float | None = None,
+) -> dict:
+    """Return the parsed payload, or raise InitDataError.
+
+    The returned dict has `user` decoded from JSON when present, plus the raw
+    fields (auth_date, query_id, …).
+    """
+    if not bot_token:
+        raise InitDataError("verification is not configured")
+    if not init_data or len(init_data) > 8192:
+        raise InitDataError("missing or oversized initData")
+
+    pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=False)
+    fields: dict[str, str] = {}
+    for key, value in pairs:
+        if key in fields:
+            raise InitDataError("duplicate key")
+        fields[key] = value
+
+    received = fields.pop("hash", None)
+    if not received:
+        raise InitDataError("no hash")
+
+    # `signature` (Ed25519, added later by Telegram) is not part of the HMAC.
+    fields.pop("signature", None)
+
+    data_check_string = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
+    expected = sign(data_check_string, bot_token)
+    if not hmac.compare_digest(expected, received):
+        raise InitDataError("signature mismatch")
+
+    try:
+        auth_date = int(fields.get("auth_date", "0"))
+    except ValueError as exc:
+        raise InitDataError("bad auth_date") from exc
+    if auth_date <= 0:
+        raise InitDataError("missing auth_date")
+
+    current = time.time() if now is None else now
+    if current - auth_date > max_age:
+        raise InitDataError("initData has expired")
+    if auth_date - current > 300:
+        raise InitDataError("auth_date is in the future")
+
+    user = fields.get("user")
+    if user:
+        try:
+            fields["user"] = json.loads(user)
+        except json.JSONDecodeError as exc:
+            raise InitDataError("bad user payload") from exc
+    return fields
+
+
+def player_id_from(init_data: str, bot_token: str, *, max_age: int = DEFAULT_MAX_AGE) -> str:
+    """The canonical `tg:<id>` for a verified payload."""
+    payload = verify_init_data(init_data, bot_token, max_age=max_age)
+    user = payload.get("user")
+    if not isinstance(user, dict) or not user.get("id"):
+        raise InitDataError("no user in payload")
+    return f"tg:{user['id']}"

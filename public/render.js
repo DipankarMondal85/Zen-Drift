@@ -305,8 +305,9 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
 
-    // cape
-    ctx.fillStyle = p.hurtFlash > 0 ? '#ff8f8f' : '#8f3b3b';
+    // cape — the hero's colour is the only thing gender changes
+    const capeColor = state.player.gender === 'f' ? '#e2557f' : '#3d6fb5';
+    ctx.fillStyle = p.hurtFlash > 0 ? '#ff8f8f' : capeColor;
     ctx.beginPath();
     ctx.moveTo(x - 8, y - 6 + bob);
     ctx.quadraticCurveTo(x - 16 - p.facing.x * 6, y + 6 + bob, x - 4, y + 10 + bob);

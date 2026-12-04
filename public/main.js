@@ -5,11 +5,12 @@ import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 import { createLive } from '/live.js';
 
-const VERSION = 'v2.7.0';
+const VERSION = 'v2.8.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
 const NAME_KEY = 'zendrift_hero';
+const GENDER_KEY = 'zendrift_gender';
 const OLD_NAME_KEY = 'emberfall_hero';
 
 const canvas = document.getElementById('stage');
@@ -409,6 +410,19 @@ function readSave() {
 
 const PLAYER_KEY = 'zendrift_player_id';
 
+function tgInitData() {
+  try {
+    return window.Telegram?.WebApp?.initData || '';
+  } catch {
+    return '';
+  }
+}
+
+function authHeaders(extra = {}) {
+  const initData = tgInitData();
+  return initData ? { ...extra, 'x-telegram-init-data': initData } : extra;
+}
+
 function playerId() {
   const tg = telegram.user();
   if (tg && tg.id) return `tg:${tg.id}`;
@@ -440,7 +454,7 @@ function pushSave(snapshot) {
     try {
       await fetch(`/api/save/${id}`, {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
+        headers: authHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ state: snapshot }),
         keepalive: true,
       });
@@ -456,7 +470,7 @@ async function pullSave() {
   const id = playerId();
   if (!id) return null;
   try {
-    const res = await fetch(`/api/save/${id}`, { cache: 'no-store' });
+    const res = await fetch(`/api/save/${id}`, { cache: 'no-store', headers: authHeaders() });
     if (!res.ok) return null;
     const body = await res.json();
     return body && body.state ? body.state : null;
@@ -479,10 +493,39 @@ function writeSave() {
   }
 }
 
+let gender = 'm';
+try {
+  gender = localStorage.getItem(GENDER_KEY) === 'f' ? 'f' : 'm';
+} catch {
+  /* private mode */
+}
+
+function paintGender() {
+  document.querySelectorAll('#genderPick .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.gender === gender);
+  });
+}
+
+document.querySelectorAll('#genderPick .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    gender = btn.dataset.gender === 'f' ? 'f' : 'm';
+    try {
+      localStorage.setItem(GENDER_KEY, gender);
+    } catch {
+      /* ignore */
+    }
+    paintGender();
+    // Switching hero mid-menu should be visible on the run that starts next.
+    if (game && game.player) game.player.gender = gender;
+  });
+});
+paintGender();
+
 function startGame(save = null) {
   localStorage.setItem(NAME_KEY, heroName());
   const seed = save ? save.seed : (Date.now() % 900000) + 1013;
-  game = createGame({ seed, save });
+  const savedGender = save && save.player && save.player.gender;
+  game = createGame({ seed, save, gender: savedGender || gender });
   running = true;
   paused = false;
   victorySent = false;
@@ -612,6 +655,21 @@ function formatTime(seconds) {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+async function confirmIdentity() {
+  const initData = tgInitData();
+  if (!initData) return; // outside Telegram: the device id stands
+  try {
+    const res = await fetch('/api/session', { method: 'POST', headers: authHeaders() });
+    if (!res.ok) return;
+    const body = await res.json();
+    if (body.verified && body.playerId) {
+      localStorage.setItem(PLAYER_KEY, body.playerId.replace(/^tg:/, ''));
+    }
+  } catch {
+    /* offline: keep the unverified id */
+  }
 }
 
 async function restoreFromServer() {
@@ -809,7 +867,7 @@ window.addEventListener('resize', () => {
 renderer.resize();
 initLayout();
 startLive();
-restoreFromServer();
+confirmIdentity().then(restoreFromServer);
 telegram.init({
   onBack: () => {
     if (running) togglePause();

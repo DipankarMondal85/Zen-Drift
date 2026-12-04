@@ -366,3 +366,82 @@ def test_save_without_a_database_is_503(static_dir):
     client = make_client(None, static_dir)
     assert client.get("/api/save/tg:1").status_code == 503
     assert client.put("/api/save/tg:1", json={"state": {}}).status_code == 503
+
+
+# --------------------------------------------------------------------------- #
+# Telegram verification guards the saves
+# --------------------------------------------------------------------------- #
+
+TOKEN = "123456:TEST-TOKEN"
+
+
+def signed(user_id: int, token: str = TOKEN) -> str:
+    """A payload Telegram would sign for this user."""
+    import hashlib
+    import hmac
+    import json as _json
+    import time as _time
+
+    fields = {
+        "auth_date": str(int(_time.time())),
+        "query_id": "AAF",
+        "user": _json.dumps({"id": user_id}, separators=(",", ":")),
+    }
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    check = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
+    digest = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    return "&".join(f"{k}={v}" for k, v in fields.items()) + f"&hash={digest}"
+
+
+def test_session_reports_verification_is_off(static_dir):
+    body = make_client(FakeStore(), static_dir).post("/api/session").json()
+    assert body["verified"] is False and body["playerId"] is None
+
+
+def test_session_verifies_a_real_payload(static_dir):
+    client = make_client(FakeStore(), static_dir, bot_token=TOKEN)
+    ok = client.post("/api/session", headers={"x-telegram-init-data": signed(42)})
+    assert ok.status_code == 200
+    assert ok.json() == {"verified": True, "playerId": "tg:42", "version": ok.json()["version"]}
+
+    bad = client.post("/api/session", headers={"x-telegram-init-data": "auth_date=1&hash=deadbeef"})
+    assert bad.status_code == 401
+
+
+def test_saves_require_a_verified_payload_when_configured(static_dir):
+    store = FakeStore()
+    client = make_client(store, static_dir, bot_token=TOKEN)
+
+    assert client.get("/api/save/tg:42").status_code == 401
+    assert client.put("/api/save/tg:42", json={"state": {}}).status_code == 401
+    # a browser player (dev:) is still fine without a Telegram payload
+    assert client.put("/api/save/dev:abc", json={"state": {"level": 1}}).status_code == 200
+
+    own = client.put(
+        "/api/save/tg:42", json={"state": {"level": 2}}, headers={"x-telegram-init-data": signed(42)}
+    )
+    assert own.status_code == 200
+    assert store.saves["tg:42"] == {"level": 2}
+
+
+def test_a_player_cannot_touch_someone_elses_save(static_dir):
+    client = make_client(FakeStore(), static_dir, bot_token=TOKEN)
+    stolen = client.get("/api/save/tg:99", headers={"x-telegram-init-data": signed(42)})
+    assert stolen.status_code == 403
+    stolen_write = client.put(
+        "/api/save/tg:99", json={"state": {"level": 99}}, headers={"x-telegram-init-data": signed(42)}
+    )
+    assert stolen_write.status_code == 403
+
+
+def test_saves_stay_open_when_no_bot_token_is_configured(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    assert client.put("/api/save/dev:abc", json={"state": {"level": 1}}).status_code == 200
+
+
+def test_security_headers_are_present(static_dir):
+    response = make_client(FakeStore(), static_dir).get("/api/health")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    csp = response.headers["content-security-policy"]
+    assert "default-src 'self'" in csp and "frame-ancestors" in csp
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"

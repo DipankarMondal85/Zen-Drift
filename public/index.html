@@ -51,13 +51,13 @@
         "applicationCategory": "Game",
         "operatingSystem": "Any (browser)",
         "playMode": "SinglePlayer",
-        "softwareVersion": "2.7.0",
+        "softwareVersion": "2.8.0",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "author": { "@type": "Person", "name": "Kiran Mondal", "url": "https://github.com/Kiran-mondal" }
       }
     </script>
 
-    <link rel="stylesheet" href="/style.css?v=2.7.0" />
+    <link rel="stylesheet" href="/style.css?v=2.8.0" />
     <!-- Telegram Mini App SDK. Harmless when opened in a normal browser:
          the game falls back to the web build. -->
     <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -115,6 +115,13 @@
           <span>Player name</span>
           <input id="heroName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Wanderer" />
         </label>
+        <div class="field">
+          <span>Hero</span>
+          <div class="seg" id="genderPick">
+            <button type="button" class="seg-btn active" data-gender="m">Male</button>
+            <button type="button" class="seg-btn" data-gender="f">Female</button>
+          </div>
+        </div>
         <div class="row">
           <button class="primary" id="btnNew" type="button">New game</button>
           <button class="ghost" id="btnContinue" type="button">Continue</button>
@@ -175,8 +182,8 @@
       </div>
     </section>
 
-    <p class="stamp">ZenDrift <span id="build">v2.7.0</span> · by Kiran Mondal</p>
+    <p class="stamp">ZenDrift <span id="build">v2.8.0</span> · by Kiran Mondal</p>
 
-    <script type="module" src="/main.js?v=2.7.0"></script>
+    <script type="module" src="/main.js?v=2.8.0"></script>
   </body>
 </html>

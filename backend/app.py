@@ -20,6 +20,8 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 from fastapi import FastAPI, Request
+
+from .telegram import InitDataError, player_id_from
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -31,7 +33,7 @@ class DatabaseUnavailable(RuntimeError):
 MAX_BODY_BYTES = 8 * 1024
 TOP_LIMIT = 10
 SERVER_NAME = "python-fastapi"
-VERSION = "2.7.0"
+VERSION = "2.8.0"
 
 STARTED_AT = time.time()
 
@@ -181,6 +183,7 @@ def create_app(
     read_per_minute: int = 120,
     write_per_minute: int = 20,
     realtime: bool = True,
+    bot_token: str = "",
 ) -> FastAPI:
     app = FastAPI(
         title="ZenDrift API",
@@ -193,6 +196,7 @@ def create_app(
     app.state.store = store
     app.state.ws_url = ws_url
     app.state.realtime = realtime
+    app.state.bot_token = (bot_token or "").strip()
     app.state.reads = Limiter(read_per_minute, 60.0)
     app.state.writes = Limiter(write_per_minute, 60.0)
 
@@ -203,6 +207,25 @@ def create_app(
         return JSONResponse({"error": message}, status_code=status)
 
     # ------------------------------------------------------------- API -----
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("x-content-type-options", "nosniff")
+        response.headers.setdefault("referrer-policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("permissions-policy", "geolocation=(), microphone=(), camera=()")
+        response.headers.setdefault(
+            "content-security-policy",
+            "default-src 'self'; "
+            "script-src 'self' https://telegram.org 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; "
+            "font-src 'self' data:; "
+            "connect-src 'self' ws: wss:; "
+            "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; "
+            "base-uri 'none'; form-action 'none'; object-src 'none'",
+        )
+        return response
 
     @app.get("/api/health")
     def health() -> JSONResponse:
@@ -239,6 +262,7 @@ def create_app(
             {
                 "wsUrl": app.state.ws_url,
                 "realtime": bool(app.state.realtime),
+                "telegramVerified": bool(app.state.bot_token),
                 "version": VERSION,
             }
         )
@@ -298,6 +322,28 @@ def create_app(
             return json_error(500, "Internal server error")
         return JSONResponse({"success": True, "id": new_id})
 
+    # ---- identity -------------------------------------------------------
+    # Inside Telegram the player id comes from the signed initData, not from
+    # the page: a client cannot claim to be somebody else.
+
+    def verified_player(request: Request) -> str | None:
+        """The verified `tg:<id>`, or None when verification is not configured."""
+        if not app.state.bot_token:
+            return None
+        return player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
+
+    @app.post("/api/session")
+    def session(request: Request) -> JSONResponse:
+        if not app.state.bot_token:
+            return JSONResponse({"verified": False, "playerId": None, "version": VERSION})
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            player = player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
+        except InitDataError as exc:
+            return json_error(401, f"Telegram verification failed: {exc}")
+        return JSONResponse({"verified": True, "playerId": player, "version": VERSION})
+
     # ---- progress saves ------------------------------------------------
     # One row per player. `tg:<telegram id>` inside Telegram, `dev:<uuid>` in a
     # browser, so the same person resumes on any device they sign in from.
@@ -305,10 +351,37 @@ def create_app(
     SAVE_ID = re.compile(r"^(tg|dev):[A-Za-z0-9_-]{1,64}$")
     MAX_SAVE_BYTES = 16 * 1024
 
+    def check_owner(player_id: str, request: Request) -> JSONResponse | None:
+        """Who may touch this save.
+
+        - No bot token configured: verification is off, anyone may (local dev).
+        - Token configured and a payload sent: the id must match the signed user.
+        - Token configured and no payload: a `dev:` save is fine (an ordinary
+          browser), but a `tg:` save needs proof — otherwise anyone could read
+          another Telegram player's progress by guessing an id.
+        """
+        header = request.headers.get("x-telegram-init-data", "")
+        if not app.state.bot_token:
+            return None
+        if not header:
+            if player_id.startswith("dev:"):
+                return None
+            return json_error(401, "This save needs Telegram verification")
+        try:
+            owner = player_id_from(header, app.state.bot_token)
+        except InitDataError as exc:
+            return json_error(401, f"Telegram verification failed: {exc}")
+        if owner != player_id:
+            return json_error(403, "That save belongs to another player")
+        return None
+
     @app.get("/api/save/{player_id}")
     def load_save(player_id: str, request: Request) -> JSONResponse:
         if not SAVE_ID.match(player_id):
             return json_error(400, "Invalid player id")
+        denied = check_owner(player_id, request)
+        if denied is not None:
+            return denied
         current = store_of()
         if current is None:
             return json_error(503, "Saves are not configured")
@@ -328,6 +401,9 @@ def create_app(
     async def put_save(player_id: str, request: Request) -> JSONResponse:
         if not SAVE_ID.match(player_id):
             return json_error(400, "Invalid player id")
+        denied = check_owner(player_id, request)
+        if denied is not None:
+            return denied
         current = store_of()
         if current is None:
             return json_error(503, "Saves are not configured")

@@ -29,6 +29,7 @@ def build_app():
         ws_url=os.getenv("WS_PUBLIC_URL", "").strip(),
         read_per_minute=int(os.getenv("READ_PER_MINUTE", "120")),
         write_per_minute=int(os.getenv("WRITE_PER_MINUTE", "20")),
+        bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
     )
 
 
