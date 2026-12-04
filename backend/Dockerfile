@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py db.py main.py ./
+COPY backend ./backend
 # The game files live next to the backend in the repo; the image carries a copy.
 COPY public ./public
 
@@ -20,4 +20,4 @@ RUN useradd -u 10001 -m app && chown -R app:app /app
 USER app
 
 EXPOSE 8080
-CMD ["python", "main.py"]
+CMD ["python", "-m", "backend.main"]

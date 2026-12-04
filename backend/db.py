@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import psycopg
 from psycopg_pool import ConnectionPool
 
-from app import Entry
+from .app import CachedStore, Entry
 
 log = logging.getLogger("zendrift.db")
 
@@ -49,6 +49,50 @@ def normalize_dsn(raw: str) -> str:
     return urlunsplit(
         (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
     )
+
+
+class LazyStore:
+    """Connects on first use, and reconnects if the database went away.
+
+    Serverless platforms start a new instance with no warm connection, and a
+    database can be asleep on the first request; failing at import time would
+    poison the whole instance, so the connection is deferred and retried.
+    """
+
+    def __init__(self, dsn: str, *, cache_seconds: float = 2.0) -> None:
+        self._dsn = dsn
+        self._cache_seconds = cache_seconds
+        self._store: PostgresStore | CachedStore | None = None
+
+    def _connect(self) -> "PostgresStore | CachedStore":
+        if self._store is None:
+            store: PostgresStore | CachedStore = PostgresStore(self._dsn)
+            if self._cache_seconds > 0:
+                store = CachedStore(store, ttl=self._cache_seconds)
+            self._store = store
+        return self._store
+
+    def _call(self, name: str, *args):
+        try:
+            return getattr(self._connect(), name)(*args)
+        except Exception:
+            # One retry with a fresh connection, then let the error through.
+            self._store = None
+            return getattr(self._connect(), name)(*args)
+
+    def ping(self) -> None:
+        self._call("ping")
+
+    def top(self, limit: int = 10) -> list[Entry]:
+        return self._call("top", limit)
+
+    def save(self, entry: Entry) -> int:
+        return self._call("save", entry)
+
+    def close(self) -> None:
+        if self._store is not None:
+            self._store.close()
+            self._store = None
 
 
 class PostgresStore:

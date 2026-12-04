@@ -12,7 +12,7 @@ build: ## compile the Go realtime gateway
 
 run: build ## run both services locally (backend :8000, gateway :8001)
 	@echo "backend http://localhost:8000 · gateway ws://localhost:8001/ws"
-	@(WS_PUBLIC_URL=ws://localhost:8001/ws PORT=8000 $(PY) backend/main.py & \
+	@(WS_PUBLIC_URL=ws://localhost:8001/ws PORT=8000 $(PY) -m backend.main & \
 	  PORT=8001 ./zendrift-realtime & wait)
 
 dev: run ## alias for run
@@ -23,7 +23,7 @@ test-go: ## gateway: codec, handshake, hub, protocol
 	$(GO) test ./realtime/...
 
 test-py: ## backend: routes, validation, limits, static files
-	cd backend && $(PY) -m pytest -q
+	$(PY) -m pytest backend/tests -q
 
 test-js: ## game engine
 	node --test test/

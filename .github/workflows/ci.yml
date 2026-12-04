@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r backend/requirements-dev.txt
-      - run: cd backend && python -m pytest -q
+      - run: python -m pytest backend/tests -q
 
   game-engine:
     name: JavaScript engine

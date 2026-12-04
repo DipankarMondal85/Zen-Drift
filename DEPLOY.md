@@ -10,7 +10,26 @@ Two services, one origin:
 A reverse proxy puts them behind one HTTPS origin and routes `/ws` to Go. Caddy does that
 in the bundled `Caddyfile`; nginx and Traefik work the same way.
 
-## Option A — docker compose (recommended, one command)
+## Option 0 — Vercel (API only, no live push)
+
+The repo ships a Vercel shape as well: `api/index.py` is the same FastAPI app as one
+serverless function, `public/` is served statically by the CDN, and `vercel.json` wires
+`/api/*` to the function.
+
+```bash
+vercel --prod          # or import the repo in the dashboard
+```
+
+Set `DATABASE_URL` in the project's environment variables. **Serverless cannot hold a
+WebSocket**, so `/api/config` reports `realtime: false`, the client never opens a socket,
+and every score goes through `POST /api/legends`. The game plays identically; you only
+lose the live leaderboard push and the sub-millisecond submit.
+
+To get the fast path too, add the Go gateway on any small host and set
+`WS_PUBLIC_URL=wss://rt.example.com/ws` on the Vercel project — the client picks it up
+from `/api/config` and starts using it automatically.
+
+## Option A — docker compose (full stack, one command)
 
 ```bash
 DATABASE_URL="postgresql://user:pass@host/db?sslmode=require" \

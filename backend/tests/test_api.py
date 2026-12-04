@@ -12,10 +12,10 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from app import Entry, Limiter, create_app, validate_entry  # noqa: E402
-from db import normalize_dsn  # noqa: E402
+from backend.app import Entry, Limiter, create_app, validate_entry  # noqa: E402
+from backend.db import normalize_dsn  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -182,10 +182,16 @@ def test_unknown_api_path_is_json_404(static_dir):
 
 
 def test_config_exposes_the_websocket_url(static_dir):
-    response = make_client(FakeStore(), static_dir, ws_url="wss://example.test/ws").get(
+    body = make_client(FakeStore(), static_dir, ws_url="wss://example.test/ws").get(
         "/api/config"
-    )
-    assert response.json()["wsUrl"] == "wss://example.test/ws"
+    ).json()
+    assert body["wsUrl"] == "wss://example.test/ws"
+    assert body["realtime"] is True
+
+
+def test_config_reports_no_realtime_on_serverless(static_dir):
+    body = make_client(FakeStore(), static_dir, realtime=False).get("/api/config").json()
+    assert body["realtime"] is False
 
 
 def test_version_reports_python(static_dir):

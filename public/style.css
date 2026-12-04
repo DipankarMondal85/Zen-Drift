@@ -96,6 +96,15 @@ body {
   background: rgba(150, 163, 189, 0.5);
 }
 
+.live.off {
+  color: rgba(150, 163, 189, 0.42);
+}
+
+.live.off::before {
+  background: rgba(150, 163, 189, 0.35);
+  box-shadow: none;
+}
+
 .live.on {
   color: var(--hp);
 }

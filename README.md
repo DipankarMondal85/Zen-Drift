@@ -92,6 +92,16 @@ Both paths validate identically (name 1–16 characters, level 1–99, run ≤ 2
 100 000) and rate-limit per IP. If the socket is down the client silently falls back to
 `POST /api/legends`, so a run is never lost.
 
+## Deploy targets
+
+| Target | What runs | Live push |
+|---|---|---|
+| `docker compose` (Caddy + Python + Go) | the whole stack on one origin | **yes** |
+| Vercel | `api/index.py` as a function + `public/` on the CDN | no — the client falls back to REST |
+| Railway / Render / Fly | both services, `/ws` → Go | yes |
+
+`/api/config` tells the client which world it is in, so the same build works everywhere.
+
 ## Run it locally
 
 Needs Python 3.11+, Go 1.23+, and Postgres (Node 18+ only for the engine tests).

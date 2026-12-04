@@ -168,6 +168,7 @@ def create_app(
     ws_url: str = "",
     read_per_minute: int = 120,
     write_per_minute: int = 20,
+    realtime: bool = True,
 ) -> FastAPI:
     app = FastAPI(
         title="Zen Drift API",
@@ -179,6 +180,7 @@ def create_app(
 
     app.state.store = store
     app.state.ws_url = ws_url
+    app.state.realtime = realtime
     app.state.reads = Limiter(read_per_minute, 60.0)
     app.state.writes = Limiter(write_per_minute, 60.0)
 
@@ -219,8 +221,15 @@ def create_app(
 
     @app.get("/api/config")
     def config() -> JSONResponse:
-        # The client falls back to a same-origin /ws when this is empty.
-        return JSONResponse({"wsUrl": app.state.ws_url, "version": VERSION})
+        # wsUrl is where the Go gateway lives; `realtime` tells the client
+        # whether to bother opening a socket at all (serverless cannot hold one).
+        return JSONResponse(
+            {
+                "wsUrl": app.state.ws_url,
+                "realtime": bool(app.state.realtime),
+                "version": VERSION,
+            }
+        )
 
     @app.get("/api/legends")
     def list_legends(request: Request) -> JSONResponse:

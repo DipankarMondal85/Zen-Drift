@@ -7,8 +7,8 @@ import os
 
 import uvicorn
 
-from app import CachedStore, create_app
-from db import PostgresStore
+from .app import create_app
+from .db import LazyStore
 
 log = logging.getLogger("zendrift")
 
@@ -17,14 +17,9 @@ def build_app():
     store = None
     dsn = os.getenv("DATABASE_URL", "").strip()
     if dsn:
-        try:
-            store = PostgresStore(dsn)
-            cache_seconds = float(os.getenv("CACHE_SECONDS", "2"))
-            if cache_seconds > 0:
-                store = CachedStore(store, ttl=cache_seconds)
-            log.info("connected to Postgres (cache %ss)", cache_seconds)
-        except Exception as exc:  # noqa: BLE001 - the game still serves without it
-            log.error("database unavailable, leaderboard disabled: %s", exc)
+        cache_seconds = float(os.getenv("CACHE_SECONDS", "2"))
+        store = LazyStore(dsn, cache_seconds=cache_seconds)
+        log.info("Postgres configured (cache %ss, connect on first use)", cache_seconds)
     else:
         log.warning("DATABASE_URL is not set — the Hall of Legends stays empty")
 

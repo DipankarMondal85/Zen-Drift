@@ -555,12 +555,25 @@ showScreen('title');
 // client falls back to a same-origin /ws when the deployment proxies it.
 async function startLive() {
   let wsUrl = '';
+  let realtime = true;
   try {
     const res = await fetch('/api/config');
-    if (res.ok) wsUrl = (await res.json()).wsUrl || '';
+    if (res.ok) {
+      const cfg = await res.json();
+      wsUrl = cfg.wsUrl || '';
+      realtime = cfg.realtime !== false;
+    }
   } catch {
     /* config is optional: fall back to same-origin */
   }
+
+  // Serverless deployments have no socket: go straight to REST, quietly.
+  if (!realtime) {
+    el.live.classList.add('off');
+    el.live.title = 'Realtime: not available on this host — scores save over HTTPS';
+    return;
+  }
+
   if (!wsUrl) {
     const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
     wsUrl = `${scheme}://${window.location.host}/ws`;

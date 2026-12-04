@@ -1,0 +1,19 @@
+{
+  "buildCommand": "echo 'no build step: the game is plain JavaScript'",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": [
+        "public/**",
+        "backend/**"
+      ],
+      "maxDuration": 10
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    }
+  ]
+}
