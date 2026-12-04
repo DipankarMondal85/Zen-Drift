@@ -25,6 +25,14 @@ every tile and sprite is drawn procedurally.
 
 On a phone: a thumb stick on the left, Attack / Dodge / Potion buttons on the right.
 
+**Both orientations work.** Portrait gives a tall view; landscape widens the world and
+shrinks the chrome — compact HUD, smaller thumb controls, a two-column title card that
+fits above the fold, and the minimap steps aside so nothing sits under your thumb.
+
+| Portrait | Landscape |
+|---|---|
+| ![Portrait](docs/screenshot-mobile.png) | ![Landscape](docs/screenshot-landscape.png) |
+
 ### The rules
 
 - One continuous world, five regions: **Greenreach** (plains), **Whisperwood** (forest),

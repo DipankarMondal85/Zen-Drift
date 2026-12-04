@@ -4,7 +4,7 @@ import { createGame, step, serialize, revive } from '/engine/game.js';
 import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 
-const VERSION = 'v1.2.0';
+const VERSION = 'v1.3.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build

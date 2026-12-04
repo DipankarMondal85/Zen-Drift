@@ -762,8 +762,9 @@ export function createRenderer(canvas) {
     drawProjectiles(state, cam);
     drawFloats(state, cam);
     drawVignette(state);
-    // The minimap needs room; on phones the HUD carries the boss bar instead.
-    if (W >= 700) drawMinimap(state);
+    // The minimap needs room in both directions; on phones and in landscape the
+    // HUD carries the boss bar instead.
+    if (W >= 700 && H >= 560) drawMinimap(state);
   }
 
   return { resize, draw, get size() { return { W, H }; } };
