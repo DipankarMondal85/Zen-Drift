@@ -1,10 +1,14 @@
 {
-  "name": "zen-drift",
+  "name": "emberfall",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
+  "description": "A browser action RPG: an open world, real-time swordplay, monsters and a boss.",
   "main": "api/index.js",
   "scripts": {
-    "start": "node api/index.js"
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test test/"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

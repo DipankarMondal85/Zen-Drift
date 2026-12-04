@@ -1,0 +1,451 @@
+// Engine tests for Emberfall. Run with: npm test
+//
+// These drive the real rules in public/engine under Node — world generation,
+// collision, combat, AI, levelling, the boss and save/load — with no browser
+// and no database.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  generateWorld,
+  circleBlocked,
+  moveCircle,
+  tileSolid,
+  TILE,
+  T,
+  MAP_W,
+  MAP_H,
+  regionAt,
+  findOpenSpot,
+} from '../public/engine/world.js';
+import {
+  createGame,
+  step,
+  serialize,
+  revive,
+  xpForLevel,
+  MONSTERS,
+  PLAYER,
+  BOSS_LEVEL_GATE,
+} from '../public/engine/game.js';
+
+const DT = 1 / 60;
+
+function placeMonster(state, type, x, y) {
+  const def = MONSTERS[type];
+  const monster = {
+    id: 900 + Math.floor(Math.random() * 99),
+    type,
+    name: def.name,
+    x,
+    y,
+    homeX: x,
+    homeY: y,
+    r: def.r,
+    hp: def.hp,
+    maxHp: def.hp,
+    dmg: def.dmg,
+    speed: def.speed,
+    xp: def.xp,
+    gold: def.gold,
+    aggro: def.aggro,
+    cooldown: def.cooldown,
+    ai: 'idle',
+    timer: 0,
+    atkCd: 0,
+    flash: 0,
+    facing: 1,
+    phase: 1,
+    invuln: 0,
+    dead: false,
+  };
+  state.monsters = [monster];
+  return monster;
+}
+
+/* ------------------------------------------------------------------ world */
+
+test('the same seed always builds the same world', () => {
+  const a = generateWorld(4242);
+  const b = generateWorld(4242);
+  assert.deepEqual(Array.from(a.tiles), Array.from(b.tiles));
+  assert.deepEqual(Array.from(a.solid), Array.from(b.solid));
+  assert.equal(a.spawns.length, b.spawns.length);
+  assert.deepEqual(a.chests.map((c) => [c.x, c.y]), b.chests.map((c) => [c.x, c.y]));
+
+  const c = generateWorld(99);
+  assert.notDeepEqual(Array.from(a.tiles), Array.from(c.tiles));
+});
+
+test('the world is complete: regions, chests, spawns, walkable start, arena', () => {
+  const world = generateWorld(7);
+  assert.equal(world.w, MAP_W);
+  assert.equal(world.h, MAP_H);
+  assert.equal(world.chests.length, 4, 'one chest per region');
+  assert.ok(world.spawns.length >= 20, `expected plenty of spawns, got ${world.spawns.length}`);
+  assert.ok(!circleBlocked(world, world.start.x, world.start.y, 12), 'start position is walkable');
+  assert.ok(!circleBlocked(world, world.boss.x, world.boss.y, 20), 'boss position is walkable');
+
+  const keys = new Set(world.spawns.map((s) => s.region));
+  for (const key of ['forest', 'marsh', 'ruins', 'ember']) {
+    assert.ok(keys.has(key), `no monsters spawned in ${key}`);
+  }
+  assert.equal(regionAt(10, 10).key, 'forest');
+  assert.equal(regionAt(80, 12).key, 'ember');
+  assert.equal(regionAt(46, 34).key, 'plains');
+});
+
+test('the map is ringed by walls and water blocks movement', () => {
+  const world = generateWorld(7);
+  assert.equal(tileSolid(world, 0, 0), true);
+  assert.equal(tileSolid(world, MAP_W - 1, MAP_H - 1), true);
+
+  const lakeTile = (() => {
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        if (world.tiles[y * MAP_W + x] === T.WATER) return { x, y };
+      }
+    }
+    return null;
+  })();
+  assert.ok(lakeTile, 'the map has water');
+  assert.equal(tileSolid(world, lakeTile.x, lakeTile.y), true);
+});
+
+test('a walker stops at a solid tile instead of passing through', () => {
+  const world = generateWorld(7);
+  // Find a solid tile with open ground to its west.
+  let spot = null;
+  for (let y = 4; y < MAP_H - 4 && !spot; y++) {
+    for (let x = 4; x < MAP_W - 4 && !spot; x++) {
+      if (tileSolid(world, x, y) && !tileSolid(world, x - 1, y)) spot = { x, y };
+    }
+  }
+  assert.ok(spot, 'found a wall to walk into');
+
+  const walker = { x: (spot.x - 1) * TILE + 16, y: spot.y * TILE + 16, r: 10 };
+  for (let i = 0; i < 120; i++) moveCircle(world, walker, 3, 0);
+  assert.ok(walker.x < spot.x * TILE, `walker went through the wall at x=${walker.x}`);
+});
+
+/* ----------------------------------------------------------------- combat */
+
+test('an attack hits a monster in front and misses one behind', () => {
+  const state = createGame({ seed: 11 });
+  const p = state.player;
+
+  const front = placeMonster(state, 'slime', p.x + 40, p.y);
+  p.facing = { x: 1, y: 0 };
+  p.atkCd = 0;
+  step(state, DT, { attack: true });
+  assert.ok(front.hp < front.maxHp, 'the monster in front took damage');
+
+  const behind = placeMonster(state, 'slime', p.x - 40, p.y);
+  p.facing = { x: 1, y: 0 };
+  p.atkCd = 0;
+  p.atkTimer = 0;
+  step(state, DT, { attack: true });
+  assert.equal(behind.hp, behind.maxHp, 'the monster behind was not hit');
+});
+
+test('one swing damages a monster only once, and the cooldown blocks spam', () => {
+  const state = createGame({ seed: 12 });
+  const p = state.player;
+  const monster = placeMonster(state, 'golem', p.x + 40, p.y);
+  p.facing = { x: 1, y: 0 };
+  const hpStart = monster.hp;
+
+  step(state, DT, { attack: true });
+  const afterFirst = monster.hp;
+  assert.ok(afterFirst < hpStart);
+
+  // Same swing, still inside the active window: no second hit.
+  step(state, DT, { attack: true });
+  assert.equal(monster.hp, afterFirst, 'a single swing must not hit twice');
+
+  // Cooldown still running: attacking again does nothing.
+  for (let i = 0; i < 5; i++) step(state, DT, { attack: true });
+  assert.equal(monster.hp, afterFirst, 'cooldown was ignored');
+});
+
+test('killing a monster grants xp, gold on the ground and counts the kill', () => {
+  const state = createGame({ seed: 13 });
+  const p = state.player;
+  const monster = placeMonster(state, 'slime', p.x + 40, p.y);
+  monster.hp = 1;
+  p.facing = { x: 1, y: 0 };
+  p.atkCd = 0;
+
+  step(state, DT, { attack: true });
+
+  assert.equal(state.kills, 1);
+  assert.equal(state.killLog.slime, 1);
+  assert.ok(p.xp > 0, 'xp was awarded');
+  assert.ok(state.drops.length >= 1, 'loot dropped');
+
+  // Walk over the loot and collect it.
+  const drop = state.drops[0];
+  p.x = drop.x;
+  p.y = drop.y;
+  step(state, DT, {});
+  assert.ok(p.gold > 0, 'gold was picked up');
+});
+
+test('levelling up raises max HP and attack, and heals a little', () => {
+  const state = createGame({ seed: 14 });
+  const p = state.player;
+  const startMax = p.maxHp;
+  const startAtk = p.atk;
+  p.hp = 40;
+
+  const monster = placeMonster(state, 'golem', p.x + 40, p.y);
+  monster.hp = 1;
+  monster.xp = xpForLevel(1) + 5; // guarantees a level
+  p.facing = { x: 1, y: 0 };
+  p.atkCd = 0;
+
+  step(state, DT, { attack: true });
+
+  assert.equal(p.level, 2);
+  assert.equal(p.maxHp, startMax + 20);
+  assert.equal(p.atk, startAtk + 2);
+  assert.ok(p.hp > 40, 'levelling heals the hero');
+  assert.ok(state.events.some((e) => e.type === 'levelup'));
+});
+
+test('taking a hit grants invulnerability so you cannot be shredded in one frame', () => {
+  const state = createGame({ seed: 15 });
+  const p = state.player;
+  const monster = placeMonster(state, 'slime', p.x + 10, p.y);
+
+  step(state, DT, {});
+  const afterFirst = p.hp;
+  assert.ok(afterFirst < p.maxHp, 'first contact hurt');
+
+  for (let i = 0; i < 10; i++) step(state, DT, {});
+  assert.equal(p.hp, afterFirst, 'invulnerability window was ignored');
+  assert.ok(monster.atkCd > 0);
+});
+
+test('dodging makes the hero briefly invulnerable', () => {
+  const state = createGame({ seed: 16 });
+  const p = state.player;
+  placeMonster(state, 'slime', p.x + 12, p.y);
+
+  step(state, DT, { dodge: true, mx: 1, my: 0 });
+  const hpAfterDodge = p.hp;
+  for (let i = 0; i < 8; i++) step(state, DT, {});
+  assert.equal(p.hp, hpAfterDodge, 'the dodge roll should absorb the hit');
+  assert.ok(p.dodgeCd > 0, 'dodge went on cooldown');
+});
+
+test('potions heal and are consumed', () => {
+  const state = createGame({ seed: 17 });
+  const p = state.player;
+  p.hp = 30;
+  p.potions = 2;
+
+  step(state, DT, { potion: true });
+  assert.equal(p.potions, 1);
+  assert.equal(p.hp, 30 + PLAYER.potionHeal);
+
+  p.hp = p.maxHp;
+  step(state, DT, { potion: true });
+  assert.equal(p.potions, 1, 'no potion wasted at full health');
+});
+
+test('the hero dies at zero HP and can be revived', () => {
+  const state = createGame({ seed: 18 });
+  const p = state.player;
+  p.hp = 1;
+  p.gold = 100;
+  placeMonster(state, 'golem', p.x + 14, p.y);
+
+  // The golem telegraphs its slam, so give it time to land the blow.
+  for (let i = 0; i < 180 && p.alive; i++) step(state, DT, {});
+  assert.equal(p.alive, false);
+  assert.equal(state.phase, 'dead');
+  assert.ok(state.events.some((e) => e.type === 'death'));
+
+  revive(state);
+  assert.equal(state.phase, 'playing');
+  assert.equal(p.alive, true);
+  assert.ok(p.hp > 0);
+  assert.equal(p.gold, 75, 'dying costs a quarter of your gold');
+});
+
+/* --------------------------------------------------------------------- AI */
+
+test('a slime closes in on a nearby hero', () => {
+  const state = createGame({ seed: 19 });
+  const p = state.player;
+  const monster = placeMonster(state, 'slime', p.x + 150, p.y);
+  const startDistance = Math.hypot(monster.x - p.x, monster.y - p.y);
+
+  for (let i = 0; i < 180; i++) step(state, DT, {});
+  const endDistance = Math.hypot(monster.x - p.x, monster.y - p.y);
+  assert.ok(endDistance < startDistance - 20, `slime did not approach (${startDistance} -> ${endDistance})`);
+});
+
+test('an idle monster far away stays put', () => {
+  const state = createGame({ seed: 20 });
+  const p = state.player;
+  const monster = placeMonster(state, 'slime', p.x + 900, p.y);
+  const start = { x: monster.x, y: monster.y };
+  for (let i = 0; i < 120; i++) step(state, DT, {});
+  assert.ok(Math.hypot(monster.x - start.x, monster.y - start.y) < 40, 'aggro radius was ignored');
+});
+
+test('a bone archer shoots an arrow that can hurt the hero', () => {
+  const state = createGame({ seed: 21 });
+  const p = state.player;
+  placeMonster(state, 'skeleton', p.x + 240, p.y);
+
+  let sawArrow = false;
+  for (let i = 0; i < 240 && !sawArrow; i++) {
+    step(state, DT, {});
+    if (state.projectiles.length > 0) sawArrow = true;
+  }
+  assert.ok(sawArrow, 'the archer never fired');
+
+  // Stand still and let the arrow land.
+  const hpBefore = p.hp;
+  for (let i = 0; i < 180; i++) step(state, DT, {});
+  assert.ok(p.hp < hpBefore || p.invuln > 0, 'arrows do nothing');
+});
+
+/* ------------------------------------------------------------------ world */
+
+test('the arena gate opens at the required level', () => {
+  const state = createGame({ seed: 22 });
+  assert.equal(state.gateOpen, false);
+  assert.equal(state.world.gateBlocker.prop.disabled, undefined);
+
+  state.player.level = BOSS_LEVEL_GATE;
+  step(state, DT, {});
+  assert.equal(state.gateOpen, true);
+  assert.equal(state.world.gateBlocker.prop.disabled, true, 'gate no longer blocks movement');
+});
+
+test('stepping into the arena wakes the boss, and killing it wins the game', () => {
+  const state = createGame({ seed: 23 });
+  const p = state.player;
+  p.level = BOSS_LEVEL_GATE;
+  const arena = state.world.arena;
+  p.x = arena.cx * TILE;
+  p.y = arena.cy * TILE;
+
+  step(state, DT, {});
+  assert.equal(state.bossActive, true);
+  const boss = state.monsters.find((m) => m.type === 'warden');
+  assert.ok(boss, 'the boss spawned');
+  assert.equal(boss.maxHp, MONSTERS.warden.hp);
+
+  // Finish it off from close range.
+  boss.hp = 1;
+  p.x = boss.x;
+  p.y = boss.y + 30;
+  p.facing = { x: 0, y: -1 };
+  p.atkCd = 0;
+  step(state, DT, { attack: true });
+
+  assert.equal(state.bossDefeated, true);
+  assert.equal(state.phase, 'victory');
+  assert.ok(state.events.some((e) => e.type === 'victory'));
+});
+
+test('chests open once, pay out, and cannot be farmed', () => {
+  const state = createGame({ seed: 24 });
+  const p = state.player;
+  const chest = state.world.chests[0];
+  p.x = chest.x;
+  p.y = chest.y;
+  const goldBefore = p.gold;
+
+  step(state, DT, { interact: true });
+  assert.equal(chest.opened, true);
+  assert.ok(p.gold > goldBefore, 'chest paid gold');
+
+  const goldAfter = p.gold;
+  step(state, DT, { interact: true });
+  assert.equal(p.gold, goldAfter, 'an opened chest pays nothing more');
+});
+
+/* ------------------------------------------------------------- save / load */
+
+test('save and load restores the hero, the chests and the boss flag', () => {
+  const state = createGame({ seed: 25 });
+  const p = state.player;
+  p.gold = 123;
+  p.level = 3;
+  p.maxHp = 160;
+  p.hp = 90;
+  p.atk = 19;
+  p.potions = 4;
+  p.x = state.world.start.x + 200;
+  p.y = state.world.start.y + 60;
+  state.kills = 9;
+  state.world.chests[1].opened = true;
+
+  const save = serialize(state);
+  assert.equal(save.version, 1);
+  const loaded = createGame({ seed: 25, save });
+
+  assert.equal(loaded.player.gold, 123);
+  assert.equal(loaded.player.level, 3);
+  assert.equal(loaded.player.maxHp, 160);
+  assert.equal(loaded.player.hp, 90);
+  assert.equal(loaded.player.atk, 19);
+  assert.equal(loaded.player.potions, 4);
+  assert.equal(loaded.kills, 9);
+  assert.equal(loaded.world.chests[1].opened, true);
+  assert.ok(Math.abs(loaded.player.x - p.x) < 40, 'hero restored near the saved spot');
+});
+
+test('a loaded save at the boss level leaves the gate open', () => {
+  const state = createGame({ seed: 26 });
+  state.player.level = BOSS_LEVEL_GATE;
+  const save = serialize(state);
+  const loaded = createGame({ seed: 26, save });
+  assert.equal(loaded.gateOpen, true);
+  assert.equal(loaded.world.gateBlocker.prop.disabled, true);
+});
+
+/* ------------------------------------------------------------------- fuzz */
+
+test('a long run with random input never produces a broken state', () => {
+  const state = createGame({ seed: 27 });
+  const p = state.player;
+
+  for (let i = 0; i < 4000; i++) {
+    step(state, DT, {
+      mx: Math.random() * 2 - 1,
+      my: Math.random() * 2 - 1,
+      attack: Math.random() < 0.2,
+      dodge: Math.random() < 0.05,
+      interact: Math.random() < 0.02,
+      potion: Math.random() < 0.01,
+    });
+    if (state.phase === 'dead') revive(state);
+    for (const key of ['x', 'y', 'hp', 'maxHp', 'gold', 'level', 'xp']) {
+      assert.ok(Number.isFinite(p[key]), `player.${key} became ${p[key]}`);
+    }
+    assert.ok(p.x >= 0 && p.x <= MAP_W * TILE, 'hero left the map');
+    assert.ok(p.y >= 0 && p.y <= MAP_H * TILE, 'hero left the map');
+    assert.ok(p.hp <= p.maxHp, 'hp above max');
+    for (const m of state.monsters) {
+      assert.ok(Number.isFinite(m.x) && Number.isFinite(m.y), 'monster position broke');
+    }
+  }
+  assert.ok(state.time > 10, 'the clock advanced');
+});
+
+test('findOpenSpot never returns a blocked position', () => {
+  const world = generateWorld(28);
+  for (let i = 0; i < 40; i++) {
+    const x = 3 * TILE + Math.random() * (MAP_W - 6) * TILE;
+    const y = 3 * TILE + Math.random() * (MAP_H - 6) * TILE;
+    const spot = findOpenSpot(world, x, y, 12);
+    assert.equal(circleBlocked(world, spot.x, spot.y, 12), false);
+  }
+});
