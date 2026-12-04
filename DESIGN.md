@@ -36,6 +36,16 @@ test suite. That is why a balance change can be proven before it reaches a playe
    `POST /api/legends`.
 7. Reopening the game restores the local save, or fetches the one for that player id.
 
+## Player identity
+
+| Where the game runs | Player id | What that means |
+|---|---|---|
+| Inside Telegram | `tg:<telegram user id>` | the same person resumes on any device they open the Mini App from |
+| In a browser | `dev:<random id in localStorage>` | each browser keeps its own run |
+
+There is no login. The id is the whole identity, which is why `initData` verification is
+the next security step (see `SECURITY.md`).
+
 ## Data model
 
 ```sql
@@ -59,6 +69,9 @@ without a migration.
   seconds of cooldown, then fail fast — and recover on its own when the database returns.
 - **The page shell is never cached.** `no-store` on the HTML (browser and CDN) so a deploy
   is visible immediately; assets keep a day of cache.
+- **The asset query string is the release number** (`/main.js?v=2.7.0`). Assets are cached
+  for a day, so bumping the query with every deploy is what stops a phone running last
+  release's JavaScript against this release's HTML.
 - **No build step.** No bundler, no transpiler, no `node_modules` in the browser path.
 
 ## Tests
