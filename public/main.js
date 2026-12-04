@@ -5,7 +5,7 @@ import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 import { createLive } from '/live.js';
 
-const VERSION = 'v2.3.0';
+const VERSION = 'v2.4.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
@@ -35,6 +35,8 @@ const el = {
   knob: document.getElementById('knob'),
   heroName: document.getElementById('heroName'),
   build: document.getElementById('build'),
+  updateBanner: document.getElementById('updateBanner'),
+  updateReload: document.getElementById('updateReload'),
   legends: document.getElementById('legends'),
   legends2: document.getElementById('legends2'),
   saveInfo: document.getElementById('saveInfo'),
@@ -550,6 +552,7 @@ telegram.init({
 telegram.setBackVisible(false);
 refreshTitle();
 showScreen('title');
+checkBuild();
 
 // Open the realtime channel: config comes from the Python backend, and the
 // client falls back to a same-origin /ws when the deployment proxies it.
@@ -590,6 +593,30 @@ async function startLive() {
   });
   live.connect();
 }
+
+// If this page is an older build than the one the server is serving, say so
+// instead of letting the player wonder why nothing matches.
+async function checkBuild() {
+  try {
+    const res = await fetch('/api/version', { cache: 'no-store' });
+    if (!res.ok) return; // an old build has no /api/version at all
+    const data = await res.json();
+    const server = String(data.version || '').replace(/^v/, '');
+    const page = VERSION.replace(/^v/, '');
+    if (server && server !== page) el.updateBanner.classList.remove('hidden');
+  } catch {
+    /* offline: nothing to say */
+  }
+}
+
+el.updateReload.addEventListener('click', () => {
+  // The query string is a cache-buster for proxies that ignore no-store.
+  window.location.replace(`${window.location.pathname}?v=${Date.now()}`);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkBuild();
+});
 
 // A quiet world behind the title screen.
 game = createGame({ seed: 5150 });
