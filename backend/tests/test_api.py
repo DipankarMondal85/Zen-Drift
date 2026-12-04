@@ -212,7 +212,8 @@ def test_static_files(static_dir):
     index = client.get("/")
     assert index.status_code == 200
     assert "Zen-Drift" in index.text
-    assert index.headers["cache-control"] == "no-cache"
+    assert "no-store" in index.headers["cache-control"]
+    assert index.headers["vercel-cdn-cache-control"] == "no-store"
 
     css = client.get("/style.css")
     assert css.status_code == 200

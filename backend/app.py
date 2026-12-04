@@ -318,7 +318,10 @@ class GameStatic(StaticFiles):
             else:
                 raise
         if path.endswith(".html") or path in ("", "."):
-            response.headers["cache-control"] = "no-cache"
+            # The shell must never be served stale by a browser *or* by the CDN.
+            response.headers["cache-control"] = "no-cache, no-store, must-revalidate"
+            response.headers["cdn-cache-control"] = "no-store"
+            response.headers["vercel-cdn-cache-control"] = "no-store"
         else:
             response.headers["cache-control"] = "public, max-age=86400"
         response.headers["x-content-type-options"] = "nosniff"
