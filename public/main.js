@@ -5,7 +5,7 @@ import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 import { createLive } from '/live.js';
 
-const VERSION = 'v2.4.0';
+const VERSION = 'v2.5.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build

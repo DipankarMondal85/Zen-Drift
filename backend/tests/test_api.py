@@ -55,7 +55,7 @@ class FakeStore:
 
 @pytest.fixture
 def static_dir(tmp_path):
-    (tmp_path / "index.html").write_text("<!doctype html><title>Zen-Drift</title>")
+    (tmp_path / "index.html").write_text("<!doctype html><title>ZenDrift</title>")
     (tmp_path / "style.css").write_text("body{margin:0}")
     (tmp_path / "engine").mkdir()
     (tmp_path / "engine" / "game.js").write_text("export const x = 1;")
@@ -211,7 +211,7 @@ def test_static_files(static_dir):
 
     index = client.get("/")
     assert index.status_code == 200
-    assert "Zen-Drift" in index.text
+    assert "ZenDrift" in index.text
     assert "no-store" in index.headers["cache-control"]
     assert index.headers["vercel-cdn-cache-control"] == "no-store"
 
@@ -229,7 +229,7 @@ def test_static_files(static_dir):
 def test_deep_link_boots_the_game(static_dir):
     response = make_client(FakeStore(), static_dir).get("/play/now")
     assert response.status_code == 200
-    assert "Zen-Drift" in response.text
+    assert "ZenDrift" in response.text
 
 
 # --------------------------------------------------------------------------- #

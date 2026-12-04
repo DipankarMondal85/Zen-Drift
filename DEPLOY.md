@@ -1,4 +1,4 @@
-# Deploying Zen-Drift
+# Deploying ZenDrift
 
 Two pieces, and only the first is required:
 
