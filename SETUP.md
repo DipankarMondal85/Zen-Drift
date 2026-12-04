@@ -2,75 +2,63 @@
 
 ## 1. Requirements
 
-- Node.js 18 or newer
-- PostgreSQL 14 or newer — a free [Neon](https://neon.tech) database, a local install, or
-  Docker:
+- **Go 1.23+** to build the server (`go version`)
+- **PostgreSQL 14+** for the Hall of Legends — Neon, Supabase, a local install, or Docker:
   `docker run -d --name zendrift-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16`
+- **Node 18+** only if you want to run the JavaScript engine tests
 
-The game itself needs no database. Only the Hall of Legends does.
+The game itself needs no database: without `DATABASE_URL` it plays and only the leaderboard
+is disabled.
 
-## 2. Install and configure
-
-```bash
-npm install
-cp .env.example .env
-```
-
-Edit `.env`:
-
-```
-DATABASE_URL=postgresql://user:password@host:5432/dbname
-PORT=3000
-```
-
-SSL is enabled by default, which is what Neon needs. A local or Docker PostgreSQL usually
-has SSL switched off and the connection then fails with
-`The server does not support SSL connections`; add `?sslmode=disable` to the URL in that
-case. `api/index.js` reads that flag and turns SSL off for the connection.
-
-## 3. Run
+## 2. Build and configure
 
 ```bash
-npm run dev
+cp .env.example .env      # then edit DATABASE_URL
+set -a && . ./.env && set +a
+
+make build                # -> ./zendrift, ~10 MB, game embedded
+make run                  # PORT=3000
 ```
 
-Open <http://localhost:3000>. The `legends` table is created on the first request that
-touches the database.
-
-## 4. Tests
+Or without make:
 
 ```bash
-npm test
+go build -o zendrift .
+DATABASE_URL="postgresql://…" PORT=3000 ./zendrift
 ```
 
-The suite imports `public/engine/*.js` directly — no database, no browser.
+SSL defaults to `require`, which is what Neon needs. A local or Docker Postgres usually has
+SSL off — add `?sslmode=disable` to the URL in that case.
 
-## 5. Endpoints
+## 3. Tests
+
+```bash
+make test         # both suites
+go test ./...     # Go: routes, validation, rate limits, static files
+node --test test/ # JS engine: 22 tests, no dependencies to install
+```
+
+## 4. Endpoints
 
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/` | Game page |
-| `POST` | `/api/legends` | `{ heroName, level, runSeconds, kills }`, 20 requests/min |
-| `GET` | `/api/legends` | Top 10 runs |
+| `POST` | `/api/legends` | `{ heroName, level, runSeconds, kills }`, 20/min |
+| `GET` | `/api/legends` | Top 10 runs, 120/min |
 | `GET` | `/api/health` | `{ ok, db }` |
+| `GET` | `/api/version` | Server kind, Go version, uptime |
 
-With no `DATABASE_URL` the game serves normally, `GET /api/legends` returns `[]` and the
-victory screen says the Hall could not be reached.
+## 5. Deploying
 
-## 6. Deploying
+See [DEPLOY.md](DEPLOY.md) — Docker, Railway, Render, Fly, or a bare server. Vercel is no
+longer a supported target: this repo has no Node function any more.
 
-- **Vercel:** import the repo, set `DATABASE_URL`, deploy. `vercel.json` routes everything
-  to `api/index.js`, which serves both the static game and the API.
-- **Any Node host:** `npm install && npm start`, with `DATABASE_URL` and `PORT` set.
+## 6. Tuning
 
-## 7. Tuning the game
+- `public/engine/game.js` — `PLAYER` (speed, attack range, cooldowns), `MONSTERS` (HP,
+  damage, speed, aggro, XP), `BOSS_LEVEL_GATE`.
+- `public/engine/world.js` — `MAP_W`/`MAP_H`, the `REGIONS` table, chest and spawn tables.
+- `main.go` — `PORT`, and the rate limits via `WRITE_PER_MINUTE` / `READ_PER_MINUTE`.
 
-The knobs live in two places:
-
-- `public/engine/game.js` — `PLAYER` (speed, attack range, cooldowns, heal amount),
-  `MONSTERS` (per-type HP, damage, speed, aggro radius, XP), `BOSS_LEVEL_GATE`.
-- `public/engine/world.js` — `MAP_W`/`MAP_H`, the `REGIONS` table (position and base tile of
-  each area), and the chest and spawn tables inside `generateWorld()`.
-
-After changing either file, run `npm test` — the suite covers the attack arc, the level
-gate and the boss fight, so it catches most balance mistakes that break the rules.
+After changing the engine, run `node --test test/` — it covers the attack arc, the level
+gate, the boss fight, save/load and a 4000-frame fuzz run.
