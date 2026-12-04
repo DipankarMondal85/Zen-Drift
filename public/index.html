@@ -72,6 +72,7 @@
           <span class="level">Lv <b id="lvl">1</b></span>
           <span class="region" id="region">Greenreach</span>
           <span class="live" id="live" title="Realtime: connecting">live</span>
+          <button class="bag-btn" id="btnBag" type="button" title="Bag (I)">Bag</button>
         </div>
         <div class="bar hp"><i id="hpFill"></i><span id="hpText">100 / 100</span></div>
         <div class="bar xp"><i id="xpFill"></i></div>
@@ -142,6 +143,20 @@
     </section>
 
     <!-- ------------------------------------------------------------ pause -->
+    <section class="screen hidden" id="screenBag">
+      <div class="card">
+        <h2>Bag</h2>
+        <p class="tag">A blade for damage, a coat for health. One of each.</p>
+        <h3 class="bag-title">Weapons</h3>
+        <ul class="bag-list" id="bagWeapons"></ul>
+        <h3 class="bag-title">Outfits</h3>
+        <ul class="bag-list" id="bagOutfits"></ul>
+        <div class="row">
+          <button class="primary" id="btnBagClose" type="button">Back to the run</button>
+        </div>
+      </div>
+    </section>
+
     <section class="screen hidden" id="screenPause">
       <div class="card small">
         <h2 class="kicker">Paused</h2>

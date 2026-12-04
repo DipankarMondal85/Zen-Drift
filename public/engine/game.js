@@ -6,6 +6,16 @@
 // actually gets.
 
 import {
+  LOOT_TABLE,
+  MONSTER_DROPS,
+  STARTER,
+  equip as equipItem,
+  grantItem,
+  itemById,
+  weaponBonus,
+} from './items.js';
+
+import {
   generateWorld,
   moveCircle,
   circleBlocked,
@@ -90,6 +100,8 @@ export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
 
   state.player = {
     gender: gender === 'f' ? 'f' : 'm',
+    inventory: [STARTER.weapon, STARTER.outfit],
+    equipped: { weapon: STARTER.weapon, outfit: STARTER.outfit },
     x: world.start.x,
     y: world.start.y,
     r: PLAYER.r,
@@ -198,6 +210,23 @@ function killMonster(state, monster) {
   const player = state.player;
   gainXp(state, monster.xp);
   state.drops.push({ x: monster.x, y: monster.y, type: 'gold', amount: monster.gold, t: 0, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40 });
+  // A lucky kill can hand over a blade or a coat the hero does not have yet.
+  if (monster.type !== 'warden' && Math.random() < 0.12) {
+    const missing = MONSTER_DROPS.filter((id) => !(state.player.inventory || []).includes(id));
+    if (missing.length) {
+      const id = missing[Math.floor(Math.random() * missing.length)];
+      state.drops.push({
+        x: monster.x - 10,
+        y: monster.y,
+        type: 'item',
+        itemId: id,
+        t: 0,
+        vx: (Math.random() - 0.5) * 40,
+        vy: (Math.random() - 0.5) * 40,
+      });
+    }
+  }
+
   if (monster.type !== 'warden' && Math.random() < 0.24) {
     state.drops.push({ x: monster.x + 10, y: monster.y, type: 'potion', amount: 1, t: 0, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40 });
   }
@@ -271,7 +300,7 @@ function playerAttack(state) {
     while (delta > Math.PI) delta -= TAU;
     while (delta < -Math.PI) delta += TAU;
     if (Math.abs(delta) > PLAYER.attackArc / 2) continue;
-    damageMonster(state, monster, p.atk + Math.random() * 3, p.x, p.y);
+    damageMonster(state, monster, p.atk + weaponBonus(state) + Math.random() * 3, p.x, p.y);
   }
 }
 
@@ -321,6 +350,11 @@ function interact(state) {
       p.hp += 25;
     }
     const bits = [];
+    const gearId = LOOT_TABLE[best.id];
+    if (gearId && grantItem(state, gearId)) {
+      const gear = itemById(gearId);
+      bits.push(gear ? gear.name : gearId);
+    }
     if (best.loot.gold) bits.push(`${best.loot.gold} gold`);
     if (best.loot.potions) bits.push(`${best.loot.potions} potions`);
     if (best.loot.upgrade) bits.push(best.loot.upgrade === 'atk' ? '+3 attack' : '+25 max HP');
@@ -667,6 +701,11 @@ function updateWildlife(state, dt) {
   }
 }
 
+/** Equip an item the hero owns (the inventory panel calls this). */
+export function equipItemById(state, id) {
+  return equipItem(state, id);
+}
+
 export function step(state, dt, input = {}) {
   dt = clamp(dt, 0, 0.05);
   state.time += dt;
@@ -779,7 +818,12 @@ export function step(state, dt, input = {}) {
     drop.vy *= 0.92;
     if (Math.hypot(drop.x - p.x, drop.y - p.y) < PLAYER.pickupRange) {
       if (drop.type === 'gold') p.gold += drop.amount;
-      else p.potions += drop.amount;
+      else if (drop.type === 'item') {
+        if (grantItem(state, drop.itemId)) {
+          const gear = itemById(drop.itemId);
+          addEvent(state, 'loot', `${gear ? gear.name : 'An item'} picked up`);
+        }
+      } else p.potions += drop.amount;
       drop.t = 999;
     }
   }
@@ -816,6 +860,8 @@ export function serialize(state) {
       atk: p.atk,
       gold: p.gold,
       potions: p.potions,
+      inventory: (p.inventory || []).slice(),
+      equipped: { ...(p.equipped || {}) },
     },
     kills: state.kills,
     killLog: state.killLog,
@@ -838,6 +884,16 @@ export function applySave(state, save) {
   p.xp = saved.xp ?? 0;
   p.xpNext = saved.xpNext ?? xpForLevel(p.level);
   p.atk = saved.atk ?? p.atk;
+  if (Array.isArray(saved.inventory)) {
+    p.inventory = saved.inventory.filter((id) => itemById(id));
+    if (!p.inventory.length) p.inventory = [STARTER.weapon, STARTER.outfit];
+  }
+  if (saved.equipped) {
+    p.equipped = {
+      weapon: itemById(saved.equipped.weapon) ? saved.equipped.weapon : STARTER.weapon,
+      outfit: itemById(saved.equipped.outfit) ? saved.equipped.outfit : STARTER.outfit,
+    };
+  }
   p.gold = saved.gold ?? 0;
   p.potions = saved.potions ?? 0;
   state.kills = save.kills ?? 0;

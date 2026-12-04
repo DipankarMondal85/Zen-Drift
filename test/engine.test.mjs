@@ -20,10 +20,12 @@ import {
   REGIONS,
   SOLID_TILES,
 } from '../public/engine/world.js';
+import { ITEMS, itemById, weaponBonus, outfitBonus } from '../public/engine/items.js';
 import {
   createGame,
   step,
   serialize,
+  equipItemById,
   revive,
   xpForLevel,
   MONSTERS,
@@ -533,4 +535,95 @@ test('the new biomes spawn monsters', () => {
   const world = generateWorld(42);
   const regions = new Set(world.spawns.map((s) => s.region));
   assert.ok(regions.has('desert') || regions.has('cave'), 'at least one new biome has spawns');
+});
+
+
+/* --------------------------------------------------------------- the bag */
+
+test('the hero starts with a blade and a coat, and both are equipped', () => {
+  const state = createGame({ seed: 5 });
+  const p = state.player;
+  assert.deepEqual(p.inventory, ['blade_rusty', 'cloth_rags']);
+  assert.equal(p.equipped.weapon, 'blade_rusty');
+  assert.equal(p.equipped.outfit, 'cloth_rags');
+  assert.equal(weaponBonus(state), ITEMS.blade_rusty.atk);
+});
+
+test('a better blade hits harder', () => {
+  const hitWith = (weapon) => {
+    const state = createGame({ seed: 5 });
+    if (weapon !== 'blade_rusty') {
+      state.player.inventory.push(weapon);
+      assert.ok(equipItemById(state, weapon).ok);
+    }
+    const m = state.monsters[0];
+    m.x = state.player.x + 30;
+    m.y = state.player.y;
+    m.hp = 500;
+    m.maxHp = 500;
+    m.invuln = 0;
+    state.player.facing = { x: 1, y: 0 };
+    state.player.atkCd = 0;
+    step(state, DT, { attack: true });
+    return 500 - m.hp;
+  };
+  const rusty = hitWith('blade_rusty');
+  const ember = hitWith('blade_ember');
+  assert.ok(ember > rusty + 5, `ember should hit harder (${rusty.toFixed(1)} vs ${ember.toFixed(1)})`);
+});
+
+test('a heavier coat raises max HP, and taking it off gives it back', () => {
+  const state = createGame({ seed: 5 });
+  const p = state.player;
+  const baseMax = p.maxHp;
+  p.inventory.push('cloth_plate');
+
+  assert.ok(equipItemById(state, 'cloth_plate').ok);
+  assert.equal(p.maxHp, baseMax + ITEMS.cloth_plate.hp);
+  assert.equal(outfitBonus(state), ITEMS.cloth_plate.hp);
+
+  assert.ok(equipItemById(state, 'cloth_rags').ok);
+  assert.equal(p.maxHp, baseMax);
+});
+
+test('you cannot wear what you do not own', () => {
+  const state = createGame({ seed: 5 });
+  const result = equipItemById(state, 'blade_ember');
+  assert.equal(result.ok, false);
+  assert.equal(state.player.equipped.weapon, 'blade_rusty');
+});
+
+test('a chest hands over the gear of its region', () => {
+  const state = createGame({ seed: 5 });
+  const chest = state.world.chests.find((c) => c.id === 'forest');
+  assert.ok(chest, 'the forest chest exists');
+  const p = state.player;
+  p.x = chest.x;
+  p.y = chest.y + 20;
+  step(state, DT, { interact: true });
+  assert.ok(chest.opened, 'chest opened');
+  assert.ok(p.inventory.includes('cloth_leather'), 'the vest is in the bag');
+});
+
+test('a dropped item is picked up', () => {
+  const state = createGame({ seed: 5 });
+  const p = state.player;
+  state.drops.push({ x: p.x, y: p.y, type: 'item', itemId: 'blade_iron', t: 0, vx: 0, vy: 0 });
+  step(state, DT, {});
+  assert.ok(p.inventory.includes('blade_iron'), 'the sword joined the bag');
+});
+
+test('the bag survives a save and a reload', () => {
+  const state = createGame({ seed: 5 });
+  state.player.inventory.push('blade_ember', 'cloth_plate');
+  assert.ok(equipItemById(state, 'blade_ember').ok);
+  assert.ok(equipItemById(state, 'cloth_plate').ok);
+
+  const save = serialize(state);
+  const reloaded = createGame({ seed: save.seed, save });
+  assert.ok(reloaded.player.inventory.includes('blade_ember'));
+  assert.ok(reloaded.player.inventory.includes('cloth_plate'));
+  assert.equal(reloaded.player.equipped.weapon, 'blade_ember');
+  assert.equal(reloaded.player.equipped.outfit, 'cloth_plate');
+  assert.equal(weaponBonus(reloaded), ITEMS.blade_ember.atk);
 });

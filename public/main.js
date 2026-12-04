@@ -1,6 +1,7 @@
 // Zen Drift — boot, input, camera, HUD and screen flow.
 
-import { createGame, step, serialize, revive } from '/engine/game.js';
+import { createGame, step, serialize, revive, equipItemById } from '/engine/game.js';
+import { ITEMS, itemById } from '/engine/items.js';
 import { createRenderer } from '/render.js';
 import { telegram } from '/telegram.js';
 import { createLive } from '/live.js';
@@ -43,6 +44,10 @@ const el = {
   btnLayoutReset: document.getElementById('btnLayoutReset'),
   heroName: document.getElementById('heroName'),
   build: document.getElementById('build'),
+  bagListWeapons: document.getElementById('bagWeapons'),
+  bagListOutfits: document.getElementById('bagOutfits'),
+  btnBag: document.getElementById('btnBag'),
+  btnBagClose: document.getElementById('btnBagClose'),
   updateBanner: document.getElementById('updateBanner'),
   updateReload: document.getElementById('updateReload'),
   legends: document.getElementById('legends'),
@@ -51,6 +56,7 @@ const el = {
   summary: document.getElementById('summary'),
   victoryStatus: document.getElementById('victoryStatus'),
   screens: {
+    bag: document.getElementById('screenBag'),
     title: document.getElementById('screenTitle'),
     pause: document.getElementById('screenPause'),
     death: document.getElementById('screenDeath'),
@@ -287,6 +293,13 @@ window.addEventListener('keydown', (e) => {
     case 'q':
     case 'Q':
       pressed.potion = true;
+      break;
+    case 'i':
+    case 'I':
+      if (!running) break;
+      if (el.screens.bag && !el.screens.bag.classList.contains('hidden')) closeBag();
+      else openBag();
+      e.preventDefault();
       break;
     case 'Escape':
       if (running) togglePause();
@@ -542,6 +555,80 @@ function startGame(save = null) {
   else toast('The Ember Warden stirs in the north-east', 'boss');
   writeSave();
 }
+
+/* ------------------------------------------------------------- the bag --- */
+
+function bagRow(id) {
+  const item = itemById(id);
+  if (!item) return null;
+  const on = game.player.equipped && game.player.equipped[item.slot] === id;
+  const li = document.createElement('li');
+  if (on) li.classList.add('on');
+
+  const who = document.createElement('div');
+  who.className = 'who';
+  const name = document.createElement('b');
+  name.textContent = item.name;
+  const meta = document.createElement('span');
+  meta.textContent = item.slot === 'weapon' ? `+${item.atk} attack · ${item.desc}` : `+${item.hp} max HP · ${item.desc}`;
+  who.append(name, meta);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = on ? 'Equipped' : 'Equip';
+  btn.disabled = on;
+  btn.addEventListener('click', () => {
+    const result = equipItemById(game, id);
+    if (result.ok) {
+      toast(result.message, 'chest');
+      renderBag();
+      updateHud();
+      writeSave();
+    } else {
+      toast(result.message, 'death');
+    }
+  });
+
+  li.append(who, btn);
+  return li;
+}
+
+function renderBag() {
+  if (!game) return;
+  const bag = game.player.inventory || [];
+  const fill = (list, slot) => {
+    list.textContent = '';
+    const ids = bag.filter((id) => itemById(id) && itemById(id).slot === slot);
+    if (!ids.length) {
+      const li = document.createElement('li');
+      li.textContent = 'Nothing yet — chests and lucky kills drop gear.';
+      list.append(li);
+      return;
+    }
+    for (const id of ids) {
+      const row = bagRow(id);
+      if (row) list.append(row);
+    }
+  };
+  fill(el.bagListWeapons, 'weapon');
+  fill(el.bagListOutfits, 'outfit');
+}
+
+function openBag() {
+  if (!running || !game) return;
+  paused = true;
+  writeSave();
+  renderBag();
+  showScreen('bag');
+}
+
+function closeBag() {
+  paused = false;
+  showScreen(null);
+}
+
+el.btnBag.addEventListener('click', () => (paused ? closeBag() : openBag()));
+el.btnBagClose.addEventListener('click', closeBag);
 
 function togglePause(force) {
   if (!running) return;

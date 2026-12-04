@@ -31,6 +31,7 @@
 - **Seven regions.** Plains, forest, marsh, ruins, ember, a desert and a cave. One continuous map.
 - **Five monsters.** Slime hops · wolf dashes · archer kites · golem slams · wraith blinks.
 - **Wildlife.** Deer, boar and birds — they graze, they bolt when you get close, they never attack.
+- **A bag.** Blades raise your swing, coats raise your health. Chests and lucky kills drop them; press `I` to wear them.
 - **One boss.** Three phases. The gate opens at level 4.
 - **Real combat.** Sword arcs, dodge i-frames, knockback, damage numbers.
 - **Zero assets.** Every tile and sprite is drawn in code.
@@ -38,9 +39,9 @@
 
 ## Controls
 
-| Move | Attack | Dodge | Chest | Potion | Pause |
-|---|---|---|---|---|---|
-| `WASD` / arrows | `J` / `Space` | `Shift` | `E` | `Q` | `Esc` |
+| Move | Attack | Dodge | Chest | Potion | Bag | Pause |
+|---|---|---|---|---|---|---|
+| `WASD` / arrows | `J` / `Space` | `Shift` | `E` | `Q` | `I` | `Esc` |
 
 On a phone: thumb stick on the left, Attack / Dodge / Potion on the right. Tap **Move
 buttons** to drag each control wherever your thumbs want it — the arrangement is kept per
