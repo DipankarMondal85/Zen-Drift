@@ -1850,17 +1850,18 @@ kbd {
 
 .splash-stage {
   grid-area: 1 / 1;
-  display: flex;
+  display: none;
+  flex-direction: column;
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.5s ease, transform 0.5s ease;
+  opacity: 1;
+  transform: none;
   pointer-events: none;
 }
 
 .splash-stage.on {
+  display: flex;
   opacity: 1;
   transform: none;
 }
@@ -1980,4 +1981,24 @@ kbd {
   color: var(--muted);
   font-size: 12.5px;
   line-height: 1.6;
+}
+
+/* One screen, held until the app is ready: nothing here can race a timer. */
+.splash-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: none;
+  opacity: 1;
+}
+
+.splash-stage[data-stage="1"] .splash-mark { width: 64px; height: 64px; border-radius: 16px; }
+.splash-stage[data-stage="2"] .splash-mark { width: 96px; height: 96px; border-radius: 22px; }
+.splash-stage[data-stage="3"] { margin-top: 6px; }
+.splash-stage[data-stage="3"] .splash-mark { width: 40px; height: 40px; border-radius: 10px; }
+
+.splash {
+  flex-direction: column;
+  gap: 6px;
 }

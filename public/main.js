@@ -997,44 +997,18 @@ window.addEventListener('focus', checkPlayTime);
    the animations are done, and if the boot has not finished by the time they
    are, the splash says so instead of opening a half-built screen. */
 let appReady = false;
-let splashDone = false;
+let splashDone = true;   // nothing is held back while the intro is off
 let pendingScreen = null;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/* The stages are timed by CSS, so nothing here can race them: this only waits
+   for the app and then takes the overlay away. */
 function runSplash() {
   const el = document.getElementById('splash');
   if (!el) return;
-
-  const stage = (n) => {
-    el.querySelectorAll('.splash-stage').forEach((node) => {
-      node.classList.toggle('on', Number(node.dataset.stage) === n);
-    });
-  };
-
-  // 1. landscape first: a phone held upright sees the rotate card, and the
-  //    branding waits until it is turned.
-  const begin = () => {
-    stage(1);
-    setTimeout(() => {
-      stage(2);
-      setTimeout(() => {
-        stage(3);
-        waitForApp();
-      }, 1500);
-    }, 1500);
-  };
-
-  if (portraitQuery.matches) {
-    const once = () => {
-      if (portraitQuery.matches) return;
-      portraitQuery.removeEventListener('change', once);
-      begin();
-    };
-    portraitQuery.addEventListener('change', once);
-  } else {
-    begin();
-  }
+  // the branding is held for a beat, then released when the app is ready
+  setTimeout(waitForApp, 2400);
 }
 
 function waitForApp() {
@@ -2978,7 +2952,8 @@ keepFieldInView();
 hideTelegramDoor();
 mountTelegramWidget();
 goFullscreenOnRotate();
-runSplash();
+// runSplash();  // the staged intro is not right yet - see the note in the commit
+document.getElementById('splash')?.remove();
 bootAccount();
 checkBuild();
 
