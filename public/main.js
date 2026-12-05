@@ -927,6 +927,23 @@ function stopLobbyWeather() {
   weatherKind = null;
 }
 
+/* ------------------------------------------- turning the phone fills the screen --- */
+
+/* A player who turns the phone wants the whole screen, so landscape asks for
+   fullscreen. Browsers only allow it from a gesture, so a refusal is silent and
+   the layout simply carries on. */
+function goFullscreenOnRotate() {
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (!touch) return;
+  const landscape = matchMedia('(orientation: landscape)');
+  const ask = () => {
+    if (!landscape.matches || document.fullscreenElement) return;
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  landscape.addEventListener('change', ask);
+  document.addEventListener('pointerup', ask, { once: true });
+}
+
 /* --------------------------------------------------- a nudge after two hours --- */
 
 /* Kiran asked for a health reminder: after two hours in one sitting, say so
@@ -1655,13 +1672,19 @@ function drawLobbyFigure() {
   g.fillStyle = 'rgba(0,0,0,0.32)';
   g.beginPath(); g.ellipse(fx, fy + 4, 30, 8, 0, 0, Math.PI * 2); g.fill();
 
-  g.strokeStyle = fur;
-  g.lineWidth = 12;
-  g.lineCap = 'round';
+  // a bushy tail that tapers, with a pale tip - a stroke looked like a hook
+  g.fillStyle = fur;
   g.beginPath();
-  g.moveTo(fx - 22, fy - 34);
-  g.quadraticCurveTo(fx - 56, fy - 48, fx - 44, fy - 84);
-  g.stroke();
+  g.moveTo(fx - 20, fy - 30);
+  g.quadraticCurveTo(fx - 62, fy - 40, fx - 54, fy - 82);
+  g.quadraticCurveTo(fx - 40, fy - 96, fx - 30, fy - 78);
+  g.quadraticCurveTo(fx - 34, fy - 52, fx - 12, fy - 44);
+  g.closePath();
+  g.fill();
+  g.fillStyle = '#f6d3a8';
+  g.beginPath();
+  g.ellipse(fx - 50, fy - 82, 9, 7, -0.6, 0, Math.PI * 2);
+  g.fill();
 
   g.fillStyle = dark;
   g.fillRect(fx - 14, fy - 26, 7, 26);
@@ -1918,6 +1941,17 @@ async function createCharacter() {
   const name = (el.createName.value || '').trim().slice(0, 16);
   if (!name) {
     el.createStatus.textContent = 'Pick a name first.';
+    el.createName.focus();
+    return;
+  }
+  if (name.length < 2) {
+    el.createStatus.textContent = 'A name needs at least two letters.';
+    el.createName.focus();
+    return;
+  }
+  if (!/^[\p{L}\p{N} _.-]+$/u.test(name)) {
+    el.createStatus.textContent = 'Letters, numbers, spaces, - _ and . only.';
+    el.createName.focus();
     return;
   }
   el.btnCreate.disabled = true;
@@ -2817,6 +2851,18 @@ telegram.init({
   onResize: () => refreshLayout(),
 });
 telegram.setBackVisible(false);
+/* On a short screen the form scrolls, so the field being typed in is kept in
+   view instead of hiding behind the keyboard. */
+function keepFieldInView() {
+  document.addEventListener('focusin', (event) => {
+    const field = event.target;
+    if (!field.matches('input, textarea, select')) return;
+    setTimeout(() => field.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120);
+  });
+}
+
+keepFieldInView();
+goFullscreenOnRotate();
 runSplash();
 bootAccount();
 checkBuild();

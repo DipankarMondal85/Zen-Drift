@@ -351,14 +351,19 @@ export function createRenderer(canvas) {
     drawShadow(x, y + 7, fox ? 9 : 12, 4, 0.28);
 
     if (fox) {
-      // bushy tail
-      ctx.strokeStyle = body;
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
+      // bushy tail: a filled sweep with a pale tip, not a bent stroke
+      ctx.fillStyle = body;
       ctx.beginPath();
-      ctx.moveTo(x - 8, y + 2);
-      ctx.quadraticCurveTo(x - 17, y - 3, x - 13, y - 9);
-      ctx.stroke();
+      ctx.moveTo(x - 7, y + 2);
+      ctx.quadraticCurveTo(x - 21, y - 1, x - 18, y - 9);
+      ctx.quadraticCurveTo(x - 13, y - 13, x - 10, y - 8);
+      ctx.quadraticCurveTo(x - 11, y - 4, x - 4, y - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = trim;
+      ctx.beginPath();
+      ctx.ellipse(x - 17, y - 9, 2.6, 2, -0.6, 0, Math.PI * 2);
+      ctx.fill();
       // slim body
       ctx.fillStyle = body;
       ctx.beginPath();

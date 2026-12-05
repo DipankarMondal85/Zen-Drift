@@ -69,8 +69,20 @@ export function createLogin({ root, statusEl, onSignedIn }) {
     if (busy) return;
     const mail = (email.value || '').trim();
     const pass = password.value || '';
+
+    // validate before the server is bothered: a clear sentence beats a 400
     if (!mail || !pass) {
       say('Enter an email and a password.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) {
+      say('That does not look like an email address.');
+      email.focus();
+      return;
+    }
+    if (pass.length < 8) {
+      say('A password needs at least 8 characters.');
+      password.focus();
       return;
     }
     busy = true;
