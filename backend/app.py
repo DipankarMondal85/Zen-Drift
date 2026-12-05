@@ -38,7 +38,7 @@ from .auth import (
     verify_password,
 )
 from .telegram_bot import handle_update
-from .telegram import InitDataError, player_id_from, verify_login_widget
+from .telegram import InitDataError, player_id_from, sign, verify_login_widget
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -634,6 +634,19 @@ def create_app(
         except InitDataError as exc:
             raw = request.headers.get("x-telegram-init-data", "")
             shape = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "len": len(raw), "reason": str(exc)[:60]}
+
+            # which fields arrived, and how far the hash we computed is from the
+            # one Telegram sent: names and six characters, never a whole hash
+            try:
+                from urllib.parse import parse_qsl as _pairs
+                pairs = _pairs(raw, keep_blank_values=True)
+                shape["fields"] = sorted({k for k, _ in pairs})
+                got = dict(pairs).get("hash", "")
+                want = sign("\n".join(f"{k}={v}" for k, v in sorted(dict(pairs).items()) if k not in ("hash", "signature")), app.state.bot_token)
+                shape["hashGot"] = got[:6]
+                shape["hashWant"] = want[:6]
+            except Exception:  # noqa: BLE001 - a diagnostic only
+                pass
             for part in raw.split("&"):
                 key, _, value = part.partition("=")
                 if key in ("auth_date", "user") and value:
@@ -679,6 +692,19 @@ def create_app(
         except InitDataError as exc:
             raw = request.headers.get("x-telegram-init-data", "")
             shape = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "len": len(raw), "reason": str(exc)[:60]}
+
+            # which fields arrived, and how far the hash we computed is from the
+            # one Telegram sent: names and six characters, never a whole hash
+            try:
+                from urllib.parse import parse_qsl as _pairs
+                pairs = _pairs(raw, keep_blank_values=True)
+                shape["fields"] = sorted({k for k, _ in pairs})
+                got = dict(pairs).get("hash", "")
+                want = sign("\n".join(f"{k}={v}" for k, v in sorted(dict(pairs).items()) if k not in ("hash", "signature")), app.state.bot_token)
+                shape["hashGot"] = got[:6]
+                shape["hashWant"] = want[:6]
+            except Exception:  # noqa: BLE001 - a diagnostic only
+                pass
             for part in raw.split("&"):
                 key, _, value = part.partition("=")
                 if key in ("auth_date", "user") and value:
