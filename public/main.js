@@ -1766,7 +1766,7 @@ for (const [control, id] of [['skill1', 'whirl'], ['skill2', 'nova']]) {
 document.querySelectorAll('[data-lobby-tab]').forEach((tab) => {
   tab.addEventListener('click', () => {
     const which = tab.dataset.lobbyTab;
-    openLobbyPanel(which === 'bag' ? 'bag' : which === 'missions' ? 'missions' : 'season');
+    openLobbyPanel(which);
   });
 });
 
@@ -2261,19 +2261,20 @@ async function startLive() {
 // If this page is an older build than the one the server is serving, say so
 // instead of letting the player wonder why nothing matches.
 async function checkBuild() {
+  return;   // Kiran never wants a reload banner on screen
   try {
     const res = await fetch('/api/version', { cache: 'no-store' });
     if (!res.ok) return; // an old build has no /api/version at all
     const data = await res.json();
     const server = String(data.version || '').replace(/^v/, '');
     const page = VERSION.replace(/^v/, '');
-    if (server && server !== page) el.updateBanner.classList.remove('hidden');
+    if (server && server !== page) el.updateBanner?.classList.remove('hidden');
   } catch {
     /* offline: nothing to say */
   }
 }
 
-el.updateReload.addEventListener('click', () => {
+el.updateReload?.addEventListener('click', () => {
   // The query string is a cache-buster for proxies that ignore no-store.
   window.location.replace(`${window.location.pathname}?v=${Date.now()}`);
 });
