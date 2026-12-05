@@ -1327,6 +1327,14 @@ function renderLobbyPanel(kind) {
       body.append(row);
     }
 
+    // share from the lobby, not only from an end screen
+    const shareRow = document.createElement('div');
+    shareRow.className = 'modal-row';
+    shareRow.innerHTML = `<div class="grow"><b>Share ZenDrift</b><span>Send a card to any app on this device.</span></div>
+      <button class="ghost small" type="button">Share</button>`;
+    shareRow.querySelector('button').addEventListener('click', () => shareRun());
+    body.append(shareRow);
+
     const mins = Math.max(1, Math.round((Date.now() - sessionStart) / 60000));
     const session = readSession();
     const tgName = telegram.user()?.name;
@@ -2859,22 +2867,95 @@ document.getElementById('btnQuit').addEventListener('click', () => {
   backToTitle();
 });
 /** Tell a friend about the run: the card is the browser's share sheet. */
+/* A card to send, not just a line of text: on a phone the share sheet shows
+   every app that accepts an image - WhatsApp, Telegram, Instagram, Mail - and a
+   picture travels further than a sentence. */
+async function shareCard() {
+  const level = game ? game.player.level : 1;
+  const kills = game ? game.kills : 0;
+  const gold = game ? game.player.gold : 0;
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1080;
+  const ctx = canvas.getContext('2d');
+
+  const sky = ctx.createRadialGradient(540, 320, 80, 540, 320, 760);
+  sky.addColorStop(0, '#16263f');
+  sky.addColorStop(1, '#05080e');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 1080, 1080);
+
+  // the mark
+  try {
+    const logo = new Image();
+    logo.crossOrigin = 'anonymous';
+    logo.src = '/logo.svg';
+    await new Promise((res, rej) => { logo.onload = res; logo.onerror = rej; });
+    ctx.drawImage(logo, 440, 130, 200, 200);
+  } catch { /* the card still works without it */ }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f2f6ff';
+  ctx.font = '700 84px system-ui, sans-serif';
+  ctx.fillText('ZenDrift', 540, 420);
+
+  ctx.fillStyle = '#ffb27a';
+  ctx.font = '600 46px system-ui, sans-serif';
+  ctx.fillText(`Level ${level}`, 540, 500);
+
+  ctx.fillStyle = '#cdd8ea';
+  ctx.font = '400 40px system-ui, sans-serif';
+  ctx.fillText(`${kills} beasts slain · ${gold} gold`, 540, 570);
+
+  ctx.fillStyle = '#8d9bb0';
+  ctx.font = '400 34px system-ui, sans-serif';
+  ctx.fillText('Free to play · no download · no sign-up', 540, 660);
+  ctx.fillText('zendrift.quarry.dpdns.org', 540, 710);
+
+  return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
+}
+
 async function shareRun() {
   const level = game ? game.player.level : 1;
   const kills = game ? game.kills : 0;
   const gold = game ? game.player.gold : 0;
-  const text = `I reached level ${level} in ZenDrift with ${kills} beasts slain and ${gold} gold. Free to play, no sign-up:`;
+  const text = `I reached level ${level} in ZenDrift with ${kills} beasts slain and ${gold} gold.`;
   const url = 'https://zendrift.quarry.dpdns.org/';
+
+  // inside Telegram, share into a chat - that is the app everyone is already in
+  if (telegram.user()) {
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+    try {
+      if (window.Telegram?.WebApp?.openTelegramLink) window.Telegram.WebApp.openTelegramLink(shareUrl);
+      else window.open(shareUrl, '_blank', 'noopener');
+      return;
+    } catch { /* fall through to the browser sheet */ }
+  }
+
   try {
+    const blob = await shareCard();
+    const file = blob ? new File([blob], 'zendrift.png', { type: 'image/png' }) : null;
+
+    // the widest door first: an image opens every app that takes one
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'ZenDrift', text: `${text} ${url}` });
+      return;
+    }
     if (navigator.share) {
       await navigator.share({ title: 'ZenDrift', text, url });
       return;
     }
-  } catch {
-    /* the player closed the sheet */
-    return;
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;   // the player closed the sheet
   }
-  window.open(`https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+
+  // no share sheet at all: put the link on the clipboard and say so
+  try {
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    toast('Link copied - paste it anywhere', 'chest');
+  } catch {
+    window.open(`https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+  }
 }
 
 document.getElementById('btnShareWin')?.addEventListener('click', shareRun);
