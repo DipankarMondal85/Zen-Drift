@@ -129,6 +129,14 @@
       </div>
     </div>
 
+    <div class="play-reminder hidden" id="playReminder">
+      <div class="reminder-card">
+        <h2>Two hours is a long sitting</h2>
+        <p>You have been playing for over two hours. Stretch your legs, drink some water — the wilds will wait.</p>
+        <button class="primary small" id="btnReminderClose" type="button">Back to the game</button>
+      </div>
+    </div>
+
     <div class="splash" id="splash">
       <div class="splash-stage on" data-stage="1">
         <img class="splash-mark" src="/brand-riftline.png" alt="" />
@@ -251,6 +259,7 @@
               <div class="modal-tabs">
                 <button type="button" class="modal-tab on" data-panel="bag">Bag</button>
                 <button type="button" class="modal-tab" data-panel="missions">Missions</button>
+                <button type="button" class="modal-tab" data-panel="pets">Pets</button>
                 <button type="button" class="modal-tab" data-panel="season">Season</button>
               </div>
               <button type="button" class="ghost small" id="btnModalClose">Close</button>

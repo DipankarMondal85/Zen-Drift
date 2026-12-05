@@ -1620,3 +1620,70 @@ kbd {
   color: #8d9bb0;
   letter-spacing: 0.06em;
 }
+
+/* The lobby should breathe: a slow bob on the figures and a softer sway on the
+   street light, so the screen is never perfectly still. */
+@keyframes lobby-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes lobby-sway {
+  0%, 100% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+}
+
+#lobbyFigure {
+  animation: lobby-bob 3.6s ease-in-out infinite;
+}
+
+.lobby-stage .lobby-pets {
+  animation: lobby-bob 3.6s ease-in-out infinite;
+  animation-delay: -1.2s;
+}
+
+.lobby-lamp::before {
+  animation: lobby-sway 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #lobbyFigure, .lobby-stage .lobby-pets, .lobby-lamp::before { animation: none; }
+}
+
+/* the two hour nudge */
+.play-reminder {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 7, 12, 0.72);
+  backdrop-filter: blur(3px);
+}
+
+.play-reminder.hidden {
+  display: none;
+}
+
+.reminder-card {
+  width: min(360px, 100%);
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(18, 25, 38, 0.98), rgba(10, 15, 24, 0.98));
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.reminder-card h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.reminder-card p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}

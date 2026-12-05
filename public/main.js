@@ -3,6 +3,7 @@
 import { createGame, step, serialize, revive, equipItemById } from '/game/engine/game.js';
 import { ITEMS, itemById } from '/game/engine/items.js';
 import { ABILITIES } from '/game/engine/game.js';
+import { PETS } from '/game/engine/pet.js';
 import { createRenderer } from '/game/render.js';
 import { telegram } from '/shared/telegram.js';
 import { createLive } from '/game/live.js';
@@ -881,6 +882,34 @@ function stopLobbyWeather() {
   weatherKind = null;
 }
 
+/* --------------------------------------------------- a nudge after two hours --- */
+
+/* Kiran asked for a health reminder: after two hours in one sitting, say so
+   once, and let the player decide. It never blocks the game. */
+const PLAY_REMINDER_MS = 2 * 60 * 60 * 1000;
+const sessionStart = Date.now();
+let reminded = false;
+
+function checkPlayTime() {
+  if (reminded) return;
+  if (Date.now() - sessionStart < PLAY_REMINDER_MS) return;
+  reminded = true;
+  showPlayReminder();
+}
+
+function showPlayReminder() {
+  const box = document.getElementById('playReminder');
+  if (!box) return;
+  box.classList.remove('hidden');
+}
+
+document.getElementById('btnReminderClose')?.addEventListener('click', () => {
+  document.getElementById('playReminder')?.classList.add('hidden');
+});
+
+setInterval(checkPlayTime, 60 * 1000);
+window.addEventListener('focus', checkPlayTime);
+
 /* ---------------------------------------------------------------- splash --- */
 
 /* Riftline Studios, then ZenDrift, then loading. The game stays hidden until
@@ -987,6 +1016,25 @@ function equipFromLobby(id) {
   renderLobbyPanel('bag');
 }
 
+/** Gold has to land somewhere: the live run, the save, or a fresh save. */
+function grantGold(amount) {
+  if (game && game.player) {
+    game.player.gold = (game.player.gold || 0) + amount;
+    writeSave();
+    return game.player.gold;
+  }
+  const save = readSave() || { player: {}, kills: 0 };
+  save.player = save.player || {};
+  save.player.gold = (save.player.gold || 0) + amount;
+  save.savedAt = Date.now();
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch {
+    /* private mode */
+  }
+  return save.player.gold;
+}
+
 function renderLobbyPanel(kind) {
   const body = document.getElementById('modalBody');
   if (!body) return;
@@ -1057,19 +1105,37 @@ function renderLobbyPanel(kind) {
         <button class="ghost small" type="button" ${done ? '' : 'disabled'}>${done ? 'Claim ' + job.pay + ' 🪙' : job.pay + ' 🪙'}</button>`;
       li.querySelector('button').addEventListener('click', () => {
         if (!done) return;
-        if (game && game.player) {
-          game.player.gold += job.pay;
-          writeSave();
-        } else {
-          const save = readSave();
-          if (save && save.player) {
-            save.player.gold = (save.player.gold || 0) + job.pay;
-            localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-          }
-        }
-        toast(`+${job.pay} gold`, 'chest');
+        const total = grantGold(job.pay);
+        toast(`+${job.pay} gold · ${total} in the purse`, 'chest');
         paintLobby();
         renderLobbyPanel('missions');
+      });
+      ul.append(li);
+    }
+    body.append(ul);
+    return;
+  }
+
+  if (kind === 'pets') {
+    const head = document.createElement('h3');
+    head.textContent = 'Companions';
+    body.append(head);
+
+    const ul = document.createElement('ul');
+    for (const pet of Object.values(PETS)) {
+      const on = petChoice === pet.id;
+      const li = document.createElement('li');
+      li.className = 'modal-row';
+      li.innerHTML = `
+        <span class="bag-icon">${petIcon(pet.id)}</span>
+        <div class="grow"><b>${pet.name}</b><span>${pet.hp} HP · ${pet.dmg} damage · ${pet.speed > 40 ? 'quick' : 'steady'}</span></div>
+        <button class="ghost small" type="button" ${on ? 'disabled' : ''}>${on ? 'With you' : 'Choose'}</button>`;
+      li.querySelector('button').addEventListener('click', () => {
+        petChoice = pet.id;
+        try { localStorage.setItem(PET_KEY, pet.id); } catch { /* private */ }
+        paintLobby();
+        renderLobbyPanel('pets');
+        toast(`${pet.name} joins you`, 'chest');
       });
       ul.append(li);
     }
@@ -1506,6 +1572,14 @@ function startGame(save = null) {
  * A small silhouette per weapon and garment, so a row is recognisable before
  * you read it. Drawn as inline SVG: no image files, no requests.
  */
+function petIcon(id) {
+  const fur = id === 'pup' ? '#8d99b5' : '#e07a3c';
+  return '<svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="' + fur +
+    '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M8 22c0-6 3-10 8-10s8 4 8 10"/><path d="M11 13l-2-5 5 2"/><path d="M21 13l2-5-5 2"/>' +
+    '<path d="M13 26v3M19 26v3"/><circle cx="16" cy="17" r="1"/></svg>';
+}
+
 function itemIcon(id) {
   const item = itemById(id);
   if (!item) return '';
