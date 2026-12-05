@@ -13,6 +13,7 @@ const VERSION = 'v2.9.0';
 const ENGINE = 'ZenCore';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
+const SAVE_BACKUP = 'zendrift_save_backup';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
 const NAME_KEY = 'zendrift_hero';
 const GENDER_KEY = 'zendrift_gender';
@@ -521,6 +522,7 @@ bindButton('btnHeal', 'heal');
 /* ---------------------------------------------------------------- screens */
 
 function showScreen(name) {
+  appReady = true;                 // the boot decided; the splash may still hold it
   // Nothing may appear over the splash: the branding comes first.
   if (!splashDone) {
     pendingScreen = name;
@@ -578,7 +580,9 @@ function readSave() {
       localStorage.removeItem(OLD_SAVE_KEY);
     }
     const raw = localStorage.getItem(SAVE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    if (raw) return JSON.parse(raw);
+    const spare = localStorage.getItem(SAVE_BACKUP);
+    return spare ? JSON.parse(spare) : null;
   } catch {
     return null;
   }
@@ -707,7 +711,9 @@ function writeSave() {
     const snapshot = serialize(game);
     // stamped, so the newest copy wins when the browser and the server differ
     snapshot.savedAt = Date.now();
-    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+    const packed = JSON.stringify(snapshot);
+    localStorage.setItem(SAVE_KEY, packed);
+    localStorage.setItem(SAVE_BACKUP, packed);
     pushSave(snapshot);
     if (el.saveInfo) {
       el.saveInfo.textContent = `Saved — level ${game.player.level}, ${game.player.gold} gold`;
@@ -916,53 +922,78 @@ window.addEventListener('focus', checkPlayTime);
    the animations are done, and if the boot has not finished by the time they
    are, the splash says so instead of opening a half-built screen. */
 let appReady = false;
-let splashDone = true;   // the splash is off for now, so nothing is held back
+let splashDone = false;
 let pendingScreen = null;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function runSplash() {
+function runSplash() {
   const el = document.getElementById('splash');
   if (!el) return;
 
-  const show = (n) => el.querySelectorAll('.splash-stage').forEach((s) => {
-    s.classList.toggle('on', s.dataset.stage === String(n));
-  });
-  const bar = document.getElementById('splashBar');
-  const note = document.getElementById('splashNote');
-  const retry = document.getElementById('btnSplashRetry');
+  const stage = (n) => {
+    el.querySelectorAll('.splash-stage').forEach((node) => {
+      node.classList.toggle('on', Number(node.dataset.stage) === n);
+    });
+  };
 
-  show(1);
-  await wait(1400);
-  show(2);
-  await wait(1400);
-  show(3);
+  // 1. landscape first: a phone held upright sees the rotate card, and the
+  //    branding waits until it is turned.
+  const begin = () => {
+    stage(1);
+    setTimeout(() => {
+      stage(2);
+      setTimeout(() => {
+        stage(3);
+        waitForApp();
+      }, 1500);
+    }, 1500);
+  };
 
+  if (portraitQuery.matches) {
+    const once = () => {
+      if (portraitQuery.matches) return;
+      portraitQuery.removeEventListener('change', once);
+      begin();
+    };
+    portraitQuery.addEventListener('change', once);
+  } else {
+    begin();
+  }
+}
+
+function waitForApp() {
   const started = Date.now();
-  const LIMIT = 12000;
-  while (!appReady && Date.now() - started < LIMIT) {
-    if (bar) bar.style.width = Math.min(94, 8 + ((Date.now() - started) / LIMIT) * 88).toFixed(1) + '%';
-    await wait(120);
-  }
+  const tick = setInterval(() => {
+    if (appReady) {
+      clearInterval(tick);
+      finishSplash();
+      return;
+    }
+    if (Date.now() - started > 12000) {
+      clearInterval(tick);
+      const note = document.getElementById('splashNote');
+      const retry = document.getElementById('btnSplashRetry');
+      if (note) note.textContent = 'Time is up — the game did not finish loading.';
+      retry?.classList.remove('hidden');
+    }
+  }, 120);
+}
 
-  if (!appReady) {
-    if (note) note.textContent = 'Time is up — the game did not finish loading.';
-    retry?.classList.remove('hidden');
-    splashDone = true;          // the retry button is the only way on
-    return;
-  }
-
+function finishSplash() {
+  const el = document.getElementById('splash');
+  const bar = document.getElementById('splashBar');
   if (bar) bar.style.width = '100%';
-  await wait(240);
-  el.classList.add('done');
-  splashDone = true;
-  setTimeout(() => el.remove(), 500);
-
-  if (pendingScreen) {
-    const next = pendingScreen;
-    pendingScreen = null;
-    showScreen(next);
-  }
+  setTimeout(() => {
+    el?.classList.add('done');
+    splashDone = true;
+    setTimeout(() => el?.remove(), 500);
+    if (pendingScreen) {
+      const next = pendingScreen;
+      pendingScreen = null;
+      showScreen(next);
+    }
+  }, 260);
 }
 
 document.getElementById('btnSplashRetry')?.addEventListener('click', () => location.reload());
@@ -2127,6 +2158,14 @@ async function restoreFromServer() {
   const remoteAt = remote.savedAt || 0;
   if (local && localAt >= remoteAt) return;
 
+  // A remote save that is newer but poorer is not an improvement: a guest who
+  // earned 2000 gold must not lose it to an empty row written at boot.
+  const worth = (save) => {
+    const p = (save && save.player) || {};
+    return (p.gold || 0) + (p.level || 1) * 100;
+  };
+  if (local && worth(remote) < worth(local)) return;
+
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(remote));
     refreshTitle();
@@ -2335,6 +2374,28 @@ document.getElementById('btnQuit').addEventListener('click', () => {
   writeSave();
   backToTitle();
 });
+/** Tell a friend about the run: the card is the browser's share sheet. */
+async function shareRun() {
+  const level = game ? game.player.level : 1;
+  const kills = game ? game.kills : 0;
+  const gold = game ? game.player.gold : 0;
+  const text = `I reached level ${level} in ZenDrift with ${kills} beasts slain and ${gold} gold. Free to play, no sign-up:`;
+  const url = 'https://zendrift.quarry.dpdns.org/';
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'ZenDrift', text, url });
+      return;
+    }
+  } catch {
+    /* the player closed the sheet */
+    return;
+  }
+  window.open(`https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+}
+
+document.getElementById('btnShareWin')?.addEventListener('click', shareRun);
+document.getElementById('btnShareDeath')?.addEventListener('click', shareRun);
+
 document.getElementById('btnRevive').addEventListener('click', () => {
   // A fallen run ends here: the player returns to the lobby, not to camp.
   if (game) writeSave();
@@ -2392,9 +2453,7 @@ telegram.init({
   onResize: () => refreshLayout(),
 });
 telegram.setBackVisible(false);
-// The splash is built but switched off until its timing is right. Remove the
-// element, or it would sit over the whole game for ever.
-document.getElementById('splash')?.remove();
+runSplash();
 bootAccount();
 checkBuild();
 
