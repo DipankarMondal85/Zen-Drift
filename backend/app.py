@@ -430,8 +430,8 @@ def create_app(
         try:
             email = normalise_email(body.get("email"))
             password = check_password(body.get("password"))
-        except AuthError as exc:
-            return json_error(400, str(exc))
+        except AuthError:
+            return json_error(400, "Invalid authentication payload")
         player_id = new_player_id()
         try:
             made = current.create_account(
@@ -457,8 +457,8 @@ def create_app(
         try:
             email = normalise_email(body.get("email"))
             password = check_password(body.get("password"))
-        except AuthError as exc:
-            return json_error(400, str(exc))
+        except AuthError:
+            return json_error(400, "Invalid authentication payload")
         try:
             account = current.account_by_identifier(email)
         except DatabaseUnavailable:
