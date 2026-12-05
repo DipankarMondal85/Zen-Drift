@@ -634,7 +634,15 @@ function readLocalProfile() {
 
 function writeLocalProfile(value) {
   try {
-    localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(value));
+    const safeProfile = value && typeof value === 'object'
+      ? {
+          exists: !!value.exists,
+          name: typeof value.name === 'string' ? value.name : '',
+          canRename: !!value.canRename,
+          renameInDays: Number.isFinite(value.renameInDays) ? value.renameInDays : 0,
+        }
+      : null;
+    localStorage.setItem(LOCAL_PROFILE_KEY, JSON.stringify(safeProfile));
   } catch {
     /* private mode */
   }
