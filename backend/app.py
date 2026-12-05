@@ -15,6 +15,7 @@ import json
 import math
 import os
 import re
+import secrets
 import time
 import unicodedata
 from pathlib import Path
@@ -25,6 +26,17 @@ from typing import Any, Iterable
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 
+from .auth import (
+    AuthError,
+    check_password,
+    hash_password,
+    new_player_id,
+    new_token,
+    normalise_email,
+    session_window,
+    token_digest,
+    verify_password,
+)
 from .telegram import InitDataError, player_id_from
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
@@ -385,6 +397,124 @@ def create_app(
             return json_error(401, f"Telegram verification failed: {exc}")
         return JSONResponse({"verified": True, "playerId": player, "version": VERSION})
 
+    # ---- sign in -------------------------------------------------------
+    # Two doors: an email and a password, or Telegram's signed payload. Both
+    # hand back a session token; the player id it maps to never changes.
+
+    def bearer_token(request: Request) -> str:
+        raw = request.headers.get("authorization", "")
+        return raw[7:].strip() if raw.lower().startswith("bearer ") else ""
+
+    def issue_session(current: Any, player_id: str, status: int = 200) -> JSONResponse:
+        token = new_token()
+        expires = session_window()
+        current.create_session(
+            token_digest(token), player_id, datetime.fromtimestamp(expires, timezone.utc)
+        )
+        return JSONResponse(
+            {"token": token, "playerId": player_id, "expiresIn": int(expires - time.time())},
+            status_code=status,
+        )
+
+    @app.post("/api/auth/register")
+    async def register(request: Request) -> JSONResponse:
+        current = store_of()
+        if current is None:
+            return json_error(503, "Accounts are not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            body = json.loads(await request.body() or b"{}")
+        except Exception:  # noqa: BLE001
+            return json_error(400, "Invalid JSON body")
+        try:
+            email = normalise_email(body.get("email"))
+            password = check_password(body.get("password"))
+        except AuthError as exc:
+            return json_error(400, str(exc))
+        player_id = new_player_id()
+        try:
+            made = current.create_account(
+                "email", email, hash_password(password), player_id, secrets.token_hex(12)
+            )
+        except DatabaseUnavailable:
+            return json_error(503, "Accounts are unreachable right now")
+        if not made:
+            return json_error(409, "That email already has an account")
+        return issue_session(current, player_id, status=201)
+
+    @app.post("/api/auth/login")
+    async def login(request: Request) -> JSONResponse:
+        current = store_of()
+        if current is None:
+            return json_error(503, "Accounts are not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            body = json.loads(await request.body() or b"{}")
+        except Exception:  # noqa: BLE001
+            return json_error(400, "Invalid JSON body")
+        try:
+            email = normalise_email(body.get("email"))
+            password = check_password(body.get("password"))
+        except AuthError as exc:
+            return json_error(400, str(exc))
+        try:
+            account = current.account_by_identifier(email)
+        except DatabaseUnavailable:
+            return json_error(503, "Accounts are unreachable right now")
+        if not account or not account.get("password_hash") or not verify_password(password, account["password_hash"]):
+            return json_error(401, "Wrong email or password")
+        return issue_session(current, account["player_id"])
+
+    @app.post("/api/auth/telegram")
+    def telegram_login(request: Request) -> JSONResponse:
+        current = store_of()
+        if current is None:
+            return json_error(503, "Accounts are not configured")
+        if not app.state.bot_token:
+            return json_error(503, "Telegram sign-in is not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            player_id = player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
+        except InitDataError as exc:
+            return json_error(401, f"Telegram verification failed: {exc}")
+        try:
+            account = current.account_by_player(player_id)
+            if account is None:
+                current.create_account("telegram", player_id, None, player_id, secrets.token_hex(12))
+        except DatabaseUnavailable:
+            return json_error(503, "Accounts are unreachable right now")
+        return issue_session(current, player_id)
+
+    @app.get("/api/auth/me")
+    def whoami(request: Request) -> JSONResponse:
+        token = bearer_token(request)
+        if not token:
+            return json_error(401, "Sign in first")
+        current = store_of()
+        if current is None:
+            return json_error(503, "Accounts are not configured")
+        try:
+            player_id = current.session_player(token_digest(token))
+        except DatabaseUnavailable:
+            return json_error(503, "Accounts are unreachable right now")
+        if not player_id:
+            return json_error(401, "That session has expired")
+        return JSONResponse({"playerId": player_id})
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request) -> JSONResponse:
+        token = bearer_token(request)
+        current = store_of()
+        if token and current is not None:
+            try:
+                current.delete_session(token_digest(token))
+            except Exception:  # noqa: BLE001 - logging out must never fail loudly
+                pass
+        return JSONResponse({"ok": True})
+
     # ---- account / character -------------------------------------------
     # One character per account. The name and the hero are set once; the name
     # can be changed again after a month, the hero cannot be changed at all.
@@ -502,7 +632,7 @@ def create_app(
     # One row per player. `tg:<telegram id>` inside Telegram, `dev:<uuid>` in a
     # browser, so the same person resumes on any device they sign in from.
 
-    SAVE_ID = re.compile(r"^(tg|dev):[A-Za-z0-9_-]{1,64}$")
+    SAVE_ID = re.compile(r"^(tg|dev|acc):[A-Za-z0-9_-]{1,64}$")
     MAX_SAVE_BYTES = 16 * 1024
 
     def check_owner(player_id: str, request: Request) -> JSONResponse | None:
@@ -514,6 +644,22 @@ def create_app(
           browser), but a `tg:` save needs proof — otherwise anyone could read
           another Telegram player's progress by guessing an id.
         """
+        # An account that signed in with email proves itself with its session.
+        if player_id.startswith("acc:"):
+            token = bearer_token(request)
+            if not token:
+                return json_error(401, "Sign in first")
+            current = store_of()
+            if current is None:
+                return json_error(503, "Accounts are not configured")
+            try:
+                owner = current.session_player(token_digest(token))
+            except DatabaseUnavailable:
+                return json_error(503, "Accounts are unreachable right now")
+            if owner != player_id:
+                return json_error(403, "That save belongs to another player")
+            return None
+
         header = request.headers.get("x-telegram-init-data", "")
         if not app.state.bot_token:
             return None

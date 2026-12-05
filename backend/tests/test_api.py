@@ -29,6 +29,43 @@ from backend.db import normalize_dsn  # noqa: E402
 # --------------------------------------------------------------------------- #
 
 class FakeStore:
+    def __init__(self, rows=None, fail_on=None):
+        self.saves = {}
+        self.profiles = {}
+        self.accounts = {}
+        self.sessions = {}
+        self.rows = list(rows or [])
+        self.fail_on = fail_on
+        self.saved = []
+        self.next_id = 0
+
+    def create_account(self, kind, identifier, password_hash, player_id, account_id):
+        if identifier in self.accounts:
+            return False
+        self.accounts[identifier] = {
+            "id": account_id, "kind": kind, "identifier": identifier,
+            "password_hash": password_hash, "player_id": player_id,
+        }
+        return True
+
+    def account_by_identifier(self, identifier):
+        return self.accounts.get(identifier)
+
+    def account_by_player(self, player_id):
+        for acc in self.accounts.values():
+            if acc["player_id"] == player_id:
+                return acc
+        return None
+
+    def create_session(self, token_hash, player_id, expires_at):
+        self.sessions[token_hash] = player_id
+
+    def session_player(self, token_hash):
+        return self.sessions.get(token_hash)
+
+    def delete_session(self, token_hash):
+        self.sessions.pop(token_hash, None)
+
     def load_profile(self, player_id):
         return self.profiles.get(player_id)
 
@@ -61,13 +98,6 @@ class FakeStore:
     def store_save(self, player_id, state):
         self.saves[player_id] = state
 
-    def __init__(self, rows=None, fail_on=None):
-        self.saves = {}
-        self.profiles = {}
-        self.rows = list(rows or [])
-        self.fail_on = fail_on
-        self.saved = []
-        self.next_id = 0
 
     def ping(self):
         if self.fail_on == "ping":
@@ -535,3 +565,87 @@ def test_a_telegram_profile_needs_proof(static_dir):
     assert client.get("/api/profile/tg:42").status_code == 401
     ok = client.get("/api/profile/tg:42", headers={"x-telegram-init-data": signed(42)})
     assert ok.status_code == 200
+
+
+# --------------------------------------------------------------------------- #
+# Signing in
+# --------------------------------------------------------------------------- #
+
+def test_register_then_login_then_whoami(static_dir):
+    client = make_client(FakeStore(), static_dir)
+
+    made = client.post("/api/auth/register", json={"email": "Kiran@Example.com", "password": "hunter2hunter"})
+    assert made.status_code == 201
+    body = made.json()
+    assert body["playerId"].startswith("acc:")
+    token = body["token"]
+
+    me = client.get("/api/auth/me", headers={"authorization": f"Bearer {token}"})
+    assert me.status_code == 200 and me.json()["playerId"] == body["playerId"]
+
+    again = client.post("/api/auth/register", json={"email": "kiran@example.com", "password": "another one"})
+    assert again.status_code == 409, "the same email cannot register twice"
+
+    good = client.post("/api/auth/login", json={"email": "kiran@example.com", "password": "hunter2hunter"})
+    assert good.status_code == 200
+    bad = client.post("/api/auth/login", json={"email": "kiran@example.com", "password": "wrong password"})
+    assert bad.status_code == 401
+
+
+def test_registration_rejects_junk(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    assert client.post("/api/auth/register", json={"email": "not-an-email", "password": "longenough"}).status_code == 400
+    assert client.post("/api/auth/register", json={"email": "a@b.co", "password": "short"}).status_code == 400
+
+
+def test_a_session_is_needed_to_touch_an_account_save(static_dir):
+    store = FakeStore()
+    client = make_client(store, static_dir)
+    token = client.post(
+        "/api/auth/register", json={"email": "a@b.co", "password": "longenough1"}
+    ).json()
+    player = token["playerId"]
+
+    assert client.get(f"/api/save/{player}").status_code == 401, "no token, no save"
+
+    ok = client.put(
+        f"/api/save/{player}",
+        json={"state": {"level": 4}},
+        headers={"authorization": f"Bearer {token['token']}"},
+    )
+    assert ok.status_code == 200
+    assert store.saves[player] == {"level": 4}
+
+    other = client.post(
+        "/api/auth/register", json={"email": "c@d.co", "password": "longenough2"}
+    ).json()
+    stolen = client.get(
+        f"/api/save/{player}", headers={"authorization": f"Bearer {other['token']}"}
+    )
+    assert stolen.status_code == 403
+
+
+def test_telegram_sign_in_registers_and_logs_in(static_dir):
+    client = make_client(FakeStore(), static_dir, bot_token=TOKEN)
+
+    first = client.post("/api/auth/telegram", headers={"x-telegram-init-data": signed(777)})
+    assert first.status_code == 200
+    assert first.json()["playerId"] == "tg:777"
+
+    second = client.post("/api/auth/telegram", headers={"x-telegram-init-data": signed(777)})
+    assert second.status_code == 200
+    assert second.json()["playerId"] == "tg:777", "the same person gets the same id"
+
+    refused = client.post("/api/auth/telegram", headers={"x-telegram-init-data": "auth_date=1&hash=x"})
+    assert refused.status_code == 401
+
+
+def test_logout_kills_the_session(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    token = client.post(
+        "/api/auth/register", json={"email": "e@f.co", "password": "longenough3"}
+    ).json()["token"]
+    headers = {"authorization": f"Bearer {token}"}
+    assert client.get("/api/auth/me", headers=headers).status_code == 200
+    assert client.post("/api/auth/logout", headers=headers).status_code == 200
+    assert client.get("/api/auth/me", headers=headers).status_code == 401

@@ -31,6 +31,24 @@ CREATE TABLE IF NOT EXISTS saves (
 );
 """
 
+ACCOUNTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (
+    id            TEXT PRIMARY KEY,
+    kind          TEXT NOT NULL,
+    identifier    TEXT NOT NULL UNIQUE,
+    password_hash TEXT,
+    player_id     TEXT NOT NULL UNIQUE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    player_id  TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL
+);
+"""
+
 PROFILES_SCHEMA = """
 CREATE TABLE IF NOT EXISTS profiles (
     player_id       TEXT PRIMARY KEY,
@@ -129,6 +147,71 @@ class LazyStore:
     def ping(self) -> None:
         self._call("ping")
 
+    # ---- accounts and sessions -----------------------------------------
+    def create_account(self, kind: str, identifier: str, password_hash: str | None,
+                       player_id: str, account_id: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO accounts (id, kind, identifier, password_hash, player_id)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (identifier) DO NOTHING
+                RETURNING id
+                """,
+                (account_id, kind, identifier, password_hash, player_id),
+            ).fetchone()
+        return row is not None
+
+    def account_by_identifier(self, identifier: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, password_hash, player_id FROM accounts WHERE identifier = %s",
+                (identifier,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2],
+                "password_hash": row[3], "player_id": row[4]}
+
+    def account_by_player(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, player_id FROM accounts WHERE player_id = %s",
+                (player_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2], "player_id": row[3]}
+
+    def create_session(self, token_hash: str, player_id: str, expires_at) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute(
+                """
+                INSERT INTO sessions (token_hash, player_id, expires_at)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (token_hash) DO NOTHING
+                """,
+                (token_hash, player_id, expires_at),
+            )
+
+    def session_player(self, token_hash: str) -> str | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT player_id FROM sessions WHERE token_hash = %s AND expires_at > now()",
+                (token_hash,),
+            ).fetchone()
+        return row[0] if row else None
+
+    def delete_session(self, token_hash: str) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
+
     def load_profile(self, player_id: str) -> dict | None:
         self._ensure_schema()
         with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
@@ -203,6 +286,71 @@ class LazyStore:
     def save(self, entry: Entry) -> int:
         return self._call("save", entry, retry=False)
 
+    # ---- accounts and sessions -----------------------------------------
+    def create_account(self, kind: str, identifier: str, password_hash: str | None,
+                       player_id: str, account_id: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO accounts (id, kind, identifier, password_hash, player_id)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (identifier) DO NOTHING
+                RETURNING id
+                """,
+                (account_id, kind, identifier, password_hash, player_id),
+            ).fetchone()
+        return row is not None
+
+    def account_by_identifier(self, identifier: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, password_hash, player_id FROM accounts WHERE identifier = %s",
+                (identifier,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2],
+                "password_hash": row[3], "player_id": row[4]}
+
+    def account_by_player(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, player_id FROM accounts WHERE player_id = %s",
+                (player_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2], "player_id": row[3]}
+
+    def create_session(self, token_hash: str, player_id: str, expires_at) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute(
+                """
+                INSERT INTO sessions (token_hash, player_id, expires_at)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (token_hash) DO NOTHING
+                """,
+                (token_hash, player_id, expires_at),
+            )
+
+    def session_player(self, token_hash: str) -> str | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT player_id FROM sessions WHERE token_hash = %s AND expires_at > now()",
+                (token_hash,),
+            ).fetchone()
+        return row[0] if row else None
+
+    def delete_session(self, token_hash: str) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
+
     def load_profile(self, player_id: str) -> dict | None:
         self._ensure_schema()
         with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
@@ -253,8 +401,91 @@ class LazyStore:
     def load_save(self, player_id: str) -> dict | None:
         return self._call("load_save", player_id)
 
+    # ---- accounts and sessions -----------------------------------------
+    def create_account(self, kind: str, identifier: str, password_hash: str | None,
+                       player_id: str, account_id: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO accounts (id, kind, identifier, password_hash, player_id)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (identifier) DO NOTHING
+                RETURNING id
+                """,
+                (account_id, kind, identifier, password_hash, player_id),
+            ).fetchone()
+        return row is not None
+
+    def account_by_identifier(self, identifier: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, password_hash, player_id FROM accounts WHERE identifier = %s",
+                (identifier,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2],
+                "password_hash": row[3], "player_id": row[4]}
+
+    def account_by_player(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, player_id FROM accounts WHERE player_id = %s",
+                (player_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2], "player_id": row[3]}
+
+    def create_session(self, token_hash: str, player_id: str, expires_at) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute(
+                """
+                INSERT INTO sessions (token_hash, player_id, expires_at)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (token_hash) DO NOTHING
+                """,
+                (token_hash, player_id, expires_at),
+            )
+
+    def session_player(self, token_hash: str) -> str | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT player_id FROM sessions WHERE token_hash = %s AND expires_at > now()",
+                (token_hash,),
+            ).fetchone()
+        return row[0] if row else None
+
+    def delete_session(self, token_hash: str) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
+
     def load_profile(self, player_id: str) -> dict | None:
         return self._call("load_profile", player_id)
+
+    def create_account(self, *args, **kwargs) -> bool:
+        return self._call("create_account", *args, **kwargs, retry=False)
+
+    def account_by_identifier(self, identifier: str) -> dict | None:
+        return self._call("account_by_identifier", identifier)
+
+    def account_by_player(self, player_id: str) -> dict | None:
+        return self._call("account_by_player", player_id)
+
+    def create_session(self, *args, **kwargs) -> None:
+        return self._call("create_session", *args, **kwargs, retry=False)
+
+    def session_player(self, token_hash: str) -> str | None:
+        return self._call("session_player", token_hash)
+
+    def delete_session(self, token_hash: str) -> None:
+        return self._call("delete_session", token_hash, retry=False)
 
     def create_profile(self, player_id: str, hero_name: str, gender: str) -> bool:
         return self._call("create_profile", player_id, hero_name, gender, retry=False)
@@ -327,6 +558,7 @@ class PostgresStore:
                 conn.execute(SCHEMA)
                 conn.execute(SAVES_SCHEMA)
                 conn.execute(PROFILES_SCHEMA)
+                conn.execute(ACCOUNTS_SCHEMA)
                 conn.commit()
             self._schema_ready = True
 
@@ -336,6 +568,71 @@ class PostgresStore:
         with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
             conn.execute("SELECT 1")
         self._ensure_schema()
+
+    # ---- accounts and sessions -----------------------------------------
+    def create_account(self, kind: str, identifier: str, password_hash: str | None,
+                       player_id: str, account_id: str) -> bool:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                """
+                INSERT INTO accounts (id, kind, identifier, password_hash, player_id)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (identifier) DO NOTHING
+                RETURNING id
+                """,
+                (account_id, kind, identifier, password_hash, player_id),
+            ).fetchone()
+        return row is not None
+
+    def account_by_identifier(self, identifier: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, password_hash, player_id FROM accounts WHERE identifier = %s",
+                (identifier,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2],
+                "password_hash": row[3], "player_id": row[4]}
+
+    def account_by_player(self, player_id: str) -> dict | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT id, kind, identifier, player_id FROM accounts WHERE player_id = %s",
+                (player_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {"id": row[0], "kind": row[1], "identifier": row[2], "player_id": row[3]}
+
+    def create_session(self, token_hash: str, player_id: str, expires_at) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute(
+                """
+                INSERT INTO sessions (token_hash, player_id, expires_at)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (token_hash) DO NOTHING
+                """,
+                (token_hash, player_id, expires_at),
+            )
+
+    def session_player(self, token_hash: str) -> str | None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            row = conn.execute(
+                "SELECT player_id FROM sessions WHERE token_hash = %s AND expires_at > now()",
+                (token_hash,),
+            ).fetchone()
+        return row[0] if row else None
+
+    def delete_session(self, token_hash: str) -> None:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash = %s", (token_hash,))
 
     def load_profile(self, player_id: str) -> dict | None:
         self._ensure_schema()
