@@ -316,6 +316,30 @@ def client_ip(request: Request) -> str:
 # App
 # --------------------------------------------------------------------------- #
 
+def bot_username(token: str) -> str | None:
+    """Which bot this token belongs to, so a wrong token is visible at a glance."""
+    if not token:
+        return None
+    cached = _BOT_NAME.get(token)
+    if cached and time.time() - cached[1] < 60:
+        return cached[0]
+    try:
+        import urllib.request
+
+        with urllib.request.urlopen(
+            f"https://api.telegram.org/bot{token}/getMe", timeout=4
+        ) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        name = (data.get("result") or {}).get("username")
+        _BOT_NAME[token] = (name, time.time())
+        return name
+    except Exception:  # noqa: BLE001 - a diagnostic must never break the page
+        return None
+
+
+_BOT_NAME: dict[str, tuple[str | None, float]] = {}
+
+
 def create_app(
     *,
     store: Any = None,
@@ -581,6 +605,13 @@ def create_app(
             update = await request.json()
         except Exception:  # noqa: BLE001 - a malformed body must not 500
             return JSONResponse({"ok": True, "handled": False})
+
+        message = (update.get("message") or {}) if isinstance(update, dict) else {}
+        app.state.last_update = {
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "chat": (message.get("chat") or {}).get("id"),
+            "text": (message.get("text") or "")[:40],
+        }
 
         game_url = (os.environ.get("PUBLIC_GAME_URL") or "https://zendrift.quarry.dpdns.org/").strip()
         try:
@@ -867,6 +898,8 @@ def create_app(
                 "botTokenLooksValid": bool(
                     re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", app.state.bot_token or "")
                 ),
+                "botUsername": bot_username(app.state.bot_token),
+                "lastUpdate": getattr(app.state, "last_update", None),
             }
         )
 
