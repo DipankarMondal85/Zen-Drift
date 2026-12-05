@@ -882,46 +882,59 @@ export function createRenderer(canvas) {
 
   function drawMinimap(state) {
     if (!minimap) return;
-    // Phones get a small map in the top-right corner (the bottom belongs to
-    // the thumbs); a desktop gets a big one in the bottom-right.
+
+    // A small square window around the hero, not the whole world: eight tiles
+    // across. The map is only read where the player actually is, and the panel
+    // stays out of the way on a phone.
     const portrait = H > W;
-    const scale = W < 700 ? (portrait ? 1.2 : 1.5) : 2.4;
-    const mw = MAP_W * scale;
-    const mh = MAP_H * scale;
+    const size = W < 700 ? (portrait ? 104 : 132) : 168;
     const pad = W < 700 ? 8 : 14;
-    const x = W - mw - pad;
+    const x = W - size - pad;
     const y = pad;
 
-    ctx.save();
-    ctx.globalAlpha = 0.86;
-    ctx.fillStyle = 'rgba(6, 10, 18, 0.75)';
-    ctx.fillRect(x - 4, y - 4, mw + 8, mh + 8);
-    ctx.globalAlpha = 1;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(minimap, x, y, mw, mh);
-    ctx.globalAlpha = 1;
+    const span = 8;
+    const px = state.player.x / TILE;
+    const py = state.player.y / TILE;
+    const sx = Math.max(0, Math.min(MAP_W - span, px - span / 2));
+    const sy = Math.max(0, Math.min(MAP_H - span, py - span / 2));
 
-    // chests still to open
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 10, 18, 0.8)';
+    ctx.fillRect(x - 3, y - 3, size + 6, size + 6);
+    ctx.strokeStyle = 'rgba(150, 180, 230, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 3.5, y - 3.5, size + 7, size + 7);
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(minimap, sx, sy, span, span, x, y, size, size);
+
+    const toPanel = (tx, ty) => ({
+      x: x + ((tx - sx) / span) * size,
+      y: y + ((ty - sy) / span) * size,
+    });
+
+    // chests inside the window
     for (const chest of state.world.chests) {
       if (chest.opened) continue;
+      const cx = chest.x / TILE;
+      const cy = chest.y / TILE;
+      if (cx < sx || cx > sx + span || cy < sy || cy > sy + span) continue;
+      const spot = toPanel(cx, cy);
       ctx.fillStyle = '#ffd666';
-      ctx.fillRect(x + (chest.x / TILE) * scale - 1, y + (chest.y / TILE) * scale - 1, 3, 3);
+      ctx.fillRect(spot.x - 1.5, spot.y - 1.5, 3, 3);
     }
-    // boss arena
-    const arena = state.world.arena;
-    ctx.strokeStyle = state.bossDefeated ? 'rgba(140, 255, 170, 0.7)' : 'rgba(255, 120, 70, 0.8)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(x + arena.cx * scale, y + arena.cy * scale, arena.r * scale, 0, Math.PI * 2);
-    ctx.stroke();
 
-    // hero
-    const px = x + (state.player.x / TILE) * scale;
-    const py = y + (state.player.y / TILE) * scale;
+    // the hero, with a soft ring so the eye finds them at a glance
+    const hero = toPanel(px, py);
+    ctx.fillStyle = 'rgba(143, 227, 255, 0.25)';
+    ctx.beginPath();
+    ctx.arc(hero.x, hero.y, 7, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#8fe3ff';
     ctx.beginPath();
-    ctx.arc(px, py, 2.6, 0, Math.PI * 2);
+    ctx.arc(hero.x, hero.y, 3, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.restore();
   }
 

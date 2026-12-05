@@ -217,8 +217,6 @@ function setEditing(on) {
   el.btnLayout.classList.toggle('hidden', on);
   el.btnLayoutDone.classList.toggle('hidden', !on);
   el.btnLayoutReset.classList.toggle('hidden', !on);
-  document.getElementById('btnSmaller')?.classList.toggle('hidden', !on);
-  document.getElementById('btnBigger')?.classList.toggle('hidden', !on);
   selectControl(selectedControl);
   if (on) {
     clampLayout();
@@ -283,6 +281,49 @@ function attachDrag(name, node) {
   };
   node.addEventListener('pointerup', end);
   node.addEventListener('pointercancel', end);
+}
+
+/**
+ * Two fingers on the control layer resize the selected control. A phone has no
+ * plus or minus key, and Kiran does not want the extra buttons on screen.
+ */
+function attachPinch() {
+  const layer = el.touch;
+  const points = new Map();
+  let startGap = 0;
+  let startScale = 1;
+
+  layer.addEventListener('pointerdown', (e) => {
+    if (!editing) return;
+    points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (points.size === 2) {
+      const [a, b] = [...points.values()];
+      startGap = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      startScale = layout[selectedControl]?.s || 1;
+    }
+  });
+
+  layer.addEventListener('pointermove', (e) => {
+    if (!editing || !points.has(e.pointerId)) return;
+    points.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (points.size !== 2 || !startGap) return;
+    const [a, b] = [...points.values()];
+    const gap = Math.hypot(a.x - b.x, a.y - b.y);
+    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, startScale * (gap / startGap)));
+    layout[selectedControl] = layout[selectedControl] || { x: 0, y: 0 };
+    layout[selectedControl].s = Math.round(next * 100) / 100;
+    customLayout = true;
+    clampLayout();
+    applyLayout();
+  });
+
+  const clear = (e) => {
+    points.delete(e.pointerId);
+    if (points.size < 2) startGap = 0;
+    if (editing) saveLayout();
+  };
+  layer.addEventListener('pointerup', clear);
+  layer.addEventListener('pointercancel', clear);
 }
 
 function initLayout() {
@@ -360,6 +401,20 @@ window.addEventListener('keydown', (e) => {
     case '2':
       pressed.skill = 'nova';
       e.preventDefault();
+      break;
+    case '+':
+    case '=':
+      if (editing) {
+        nudgeSize(0.1);
+        e.preventDefault();
+      }
+      break;
+    case '-':
+    case '_':
+      if (editing) {
+        nudgeSize(-0.1);
+        e.preventDefault();
+      }
       break;
     case 'i':
     case 'I':
@@ -464,6 +519,8 @@ bindButton('btnHeal', 'heal');
 /* ---------------------------------------------------------------- screens */
 
 function showScreen(name) {
+  // Moving buttons is a lobby job: a fight needs the thumbs, not a menu.
+  el.btnLayout?.classList.toggle('hidden', name !== 'title');
   for (const [key, node] of Object.entries(el.screens)) {
     node.classList.toggle('hidden', key !== name);
   }
@@ -675,7 +732,9 @@ function paintLobby() {
   const save = readSave();
   const level = save && save.player ? save.player.level : 1;
   const gold = save && save.player ? save.player.gold : 0;
-  el.lobbyDetail.textContent = `${heroGender() === 'f' ? 'Female' : 'Male'} · level ${level} · ${gold} gold`;
+  const guest = !readSession() && isGuest();
+  const who = `${heroGender() === 'f' ? 'Female' : 'Male'} · level ${level} · ${gold} gold`;
+  el.lobbyDetail.textContent = guest ? `${who} · guest` : who;
   const canRename = !profile || profile.canRename !== false;
   el.btnRename.disabled = !canRename;
   el.btnRename.textContent = canRename
@@ -936,9 +995,6 @@ for (const [control, id] of [['skill1', 'whirl'], ['skill2', 'nova']]) {
     pressed.skill = id;
   });
 }
-
-document.getElementById('btnSmaller')?.addEventListener('click', () => nudgeSize(-0.1));
-document.getElementById('btnBigger')?.addEventListener('click', () => nudgeSize(0.1));
 
 const btnFullscreen = document.getElementById('btnFullscreen');
 function refreshFullscreenLabel() {
@@ -1350,6 +1406,7 @@ setTimeout(refreshLayout, 1200);
 
 renderer.resize();
 initLayout();
+attachPinch();
 startLive();
 confirmIdentity().then(restoreFromServer);
 telegram.init({
