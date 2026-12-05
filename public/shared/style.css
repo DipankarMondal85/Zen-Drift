@@ -1156,3 +1156,255 @@ kbd {
 @media (orientation: portrait) and (max-width: 820px) {
   .rotate-gate { display: flex; }
 }
+
+/* ------------------------------------------------------------------ lobby */
+/* The lobby fills the screen: a street at dusk, the hero on the road, and a
+   bottom bar with START and the sections. */
+.screen#screenTitle {
+  padding: 0;
+  place-items: stretch;
+}
+
+.lobby {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.lobby-street {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 40% at 58% 30%, rgba(255, 190, 120, 0.30), transparent 70%),
+    linear-gradient(180deg, #16233a 0%, #2b3550 32%, #6d5f56 54%, #3a3a42 62%, #23232a 100%);
+}
+
+.lobby-street::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  height: 26%;
+  opacity: 0.75;
+  background:
+    linear-gradient(90deg, transparent 0 6%, #232d45 6% 14%, transparent 14% 18%, #2a3550 18% 27%, transparent 27% 31%, #202a40 31% 44%, transparent 44% 50%, #26314b 50% 63%, transparent 63% 68%, #222c44 68% 82%, transparent 82%);
+  mask-image: linear-gradient(180deg, #000 0 70%, transparent 100%);
+}
+
+.lobby-street::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 56%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lobby-lamp {
+  position: absolute;
+  bottom: 26%;
+  width: 4px;
+  height: 34%;
+  background: linear-gradient(180deg, #2a3140, #12161d);
+}
+
+.lobby-lamp::before {
+  content: "";
+  position: absolute;
+  left: -60px;
+  top: -60px;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 220, 150, 0.26), transparent 72%);
+}
+
+.lobby-lamp.left { left: 22%; }
+.lobby-lamp.right { right: 24%; }
+
+.lobby-car {
+  position: absolute;
+  left: 6%;
+  bottom: 22%;
+  width: 150px;
+  height: 52px;
+  border-radius: 12px 18px 8px 8px;
+  background: linear-gradient(180deg, #ffd75e, #e6a92f 60%, #b57f1c);
+  box-shadow: 0 12px 22px rgba(0, 0, 0, 0.45);
+}
+
+.lobby-car::before {
+  content: "";
+  position: absolute;
+  left: 22px;
+  top: -18px;
+  width: 78px;
+  height: 24px;
+  border-radius: 10px 14px 0 0;
+  background: linear-gradient(180deg, #262b35, #14181f);
+}
+
+.lobby-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  z-index: 3;
+}
+
+.lobby-top .hero-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 999px;
+  background: rgba(8, 12, 18, 0.72);
+  border: 1px solid var(--line);
+}
+
+.lobby-purse {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.purse-chip {
+  padding: 6px 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  background: rgba(8, 12, 18, 0.72);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.lobby-side {
+  position: absolute;
+  left: 12px;
+  top: 74px;
+  width: 236px;
+  max-height: calc(100% - 190px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;
+}
+
+.lobby-stage {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 2;
+}
+
+#lobbyFigure {
+  width: 340px;
+  height: 245px;
+  display: block;
+  filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.5));
+}
+
+.lobby-pets {
+  margin-top: 2px;
+}
+
+.lobby-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 78px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: linear-gradient(0deg, rgba(5, 8, 12, 0.96), rgba(5, 8, 12, 0.35));
+  border-top: 1px solid var(--line);
+  z-index: 4;
+}
+
+.lobby-bottom .start {
+  padding: 13px 30px;
+  border-radius: 10px;
+  border: 0;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #241505;
+  background: linear-gradient(180deg, #ffe07a, #ffc02e);
+  box-shadow: 0 10px 24px rgba(255, 190, 40, 0.35);
+}
+
+.lobby-tabs {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.lobby-tab {
+  padding: 8px 13px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #cdd6e6;
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.lobby-tab:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rename-row {
+  position: absolute;
+  left: 50%;
+  bottom: 86px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  z-index: 5;
+}
+
+.lobby-status {
+  position: absolute;
+  left: 50%;
+  bottom: 66px;
+  transform: translateX(-50%);
+  margin: 0;
+  z-index: 5;
+}
+
+@media (max-height: 520px) {
+  #lobbyFigure { width: 250px; height: 180px; }
+  .lobby-stage { bottom: 80px; }
+  .lobby-bottom { height: 68px; }
+  .lobby-side { max-height: calc(100% - 150px); top: 62px; }
+  .lobby-tab { padding: 7px 10px; font-size: 10.5px; }
+  .lobby-bottom .start { padding: 11px 22px; font-size: 14px; }
+}
+
+@media (max-width: 640px) {
+  .lobby-side { width: 150px; top: 62px; max-height: calc(100% - 170px); }
+  .lobby-side .board { padding: 8px 10px; }
+  .lobby-side h2 { font-size: 11px; }
+  .lobby-side .news li { font-size: 10.5px; }
+  #lobbyFigure { width: 250px; height: 180px; }
+  .lobby-pets .pet-card { padding: 5px 8px; }
+  .lobby-pets .pet-card b { font-size: 10.5px; }
+  .lobby-pets .pet-card i { font-size: 9px; }
+  .lobby-car { display: none; }
+}

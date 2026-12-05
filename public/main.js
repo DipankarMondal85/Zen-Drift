@@ -690,6 +690,112 @@ function orientationWatch() {
 portraitQuery.addEventListener?.('change', orientationWatch);
 window.addEventListener('orientationchange', () => setTimeout(orientationWatch, 150));
 
+/* ------------------------------------------------------- lobby figure --- */
+
+/**
+ * The hero and the companion, standing on the lobby street. Both are drawn in
+ * one canvas from a single ground line, so their feet always meet the road.
+ */
+function drawLobbyFigure() {
+  const canvas = document.getElementById('lobbyFigure');
+  if (!canvas) return;
+  const g = canvas.getContext('2d');
+  const female = heroGender() === 'f';
+  const petId = petChoice;
+  g.clearRect(0, 0, canvas.width, canvas.height);
+
+  const hx = 150, hy = 250;
+  const cape = female ? '#e2557f' : '#3c5b8c';
+  const body = female ? '#e8dcc8' : '#3c5b8c';
+  const trim = female ? '#b3243f' : '#527bb8';
+
+  // shadow
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath(); g.ellipse(hx, hy + 4, 34, 9, 0, 0, Math.PI * 2); g.fill();
+
+  // cape
+  g.fillStyle = cape;
+  g.beginPath();
+  g.moveTo(hx - 22, hy - 92);
+  g.quadraticCurveTo(hx - 52, hy - 24, hx - 12, hy - 4);
+  g.lineTo(hx + 12, hy - 4);
+  g.quadraticCurveTo(hx + 36, hy - 26, hx + 22, hy - 92);
+  g.closePath(); g.fill();
+
+  // legs + boots
+  g.fillStyle = '#2c3f5e';
+  g.fillRect(hx - 16, hy - 46, 12, 42);
+  g.fillRect(hx + 4, hy - 46, 12, 42);
+  g.fillStyle = '#20263a';
+  g.fillRect(hx - 19, hy - 12, 16, 12);
+  g.fillRect(hx + 2, hy - 12, 16, 12);
+
+  // body
+  g.fillStyle = body;
+  g.beginPath(); g.ellipse(hx, hy - 78, 26, 36, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = trim;
+  g.beginPath(); g.ellipse(hx - 6, hy - 92, 14, 18, 0, 0, Math.PI * 2); g.fill();
+
+  // arms + hands
+  g.fillStyle = trim;
+  g.beginPath(); g.ellipse(hx - 28, hy - 78, 9, 20, 0.25, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(hx + 28, hy - 82, 9, 20, -0.35, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#e7c9a2';
+  g.beginPath(); g.arc(hx - 33, hy - 56, 7, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(hx + 37, hy - 62, 7, 0, Math.PI * 2); g.fill();
+
+  // head + helmet
+  g.fillStyle = '#e7c9a2';
+  g.beginPath(); g.arc(hx, hy - 126, 16, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#c9d3e0';
+  g.beginPath(); g.arc(hx, hy - 130, 17, Math.PI, Math.PI * 2); g.fill();
+  g.fillRect(hx - 2.4, hy - 142, 4.8, 16);
+
+  // blade
+  g.strokeStyle = '#dfe8f5';
+  g.lineWidth = 6.5;
+  g.lineCap = 'round';
+  g.beginPath(); g.moveTo(hx + 40, hy - 70); g.lineTo(hx + 62, hy - 132); g.stroke();
+  g.strokeStyle = '#a98b5e';
+  g.lineWidth = 8;
+  g.beginPath(); g.moveTo(hx + 36, hy - 60); g.lineTo(hx + 46, hy - 82); g.stroke();
+
+  // the companion
+  const fx = 300, fy = 250;
+  const fur = petId === 'pup' ? '#8d99b5' : '#e07a3c';
+  const dark = petId === 'pup' ? '#6b7794' : '#b45f2c';
+
+  g.fillStyle = 'rgba(0,0,0,0.32)';
+  g.beginPath(); g.ellipse(fx, fy + 4, 30, 8, 0, 0, Math.PI * 2); g.fill();
+
+  g.strokeStyle = fur;
+  g.lineWidth = 12;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(fx - 22, fy - 34);
+  g.quadraticCurveTo(fx - 56, fy - 48, fx - 44, fy - 84);
+  g.stroke();
+
+  g.fillStyle = dark;
+  g.fillRect(fx - 14, fy - 26, 7, 26);
+  g.fillRect(fx + 8, fy - 26, 7, 26);
+
+  g.fillStyle = fur;
+  g.beginPath(); g.ellipse(fx, fy - 44, 26, 22, 0, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(fx + 24, fy - 74, 16, 0, Math.PI * 2); g.fill();
+  g.beginPath();
+  g.moveTo(fx + 12, fy - 86); g.lineTo(fx + 8, fy - 108); g.lineTo(fx + 24, fy - 92);
+  g.closePath(); g.fill();
+  g.beginPath();
+  g.moveTo(fx + 36, fy - 86); g.lineTo(fx + 40, fy - 108); g.lineTo(fx + 24, fy - 92);
+  g.closePath(); g.fill();
+
+  g.fillStyle = petId === 'pup' ? '#dfe6f2' : '#f6d3a8';
+  g.beginPath(); g.ellipse(fx + 36, fy - 70, 9, 7, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#2a1a12';
+  g.beginPath(); g.arc(fx + 27, fy - 78, 2.6, 0, Math.PI * 2); g.fill();
+}
+
 /* ------------------------------------------------------- account, lobby ---
    One character per account. The hero is fixed at creation; the name can
    change once a month (the server enforces it). If the backend is unreachable
@@ -745,6 +851,11 @@ function paintLobby() {
   const guest = !readSession() && isGuest();
   const who = `${heroGender() === 'f' ? 'Female' : 'Male'} · level ${level} · ${gold} gold`;
   el.lobbyDetail.textContent = guest ? `${who} · guest` : who;
+  const goldChip = document.getElementById('purseGold');
+  const levelChip = document.getElementById('purseLevel');
+  if (goldChip) goldChip.textContent = `🪙 ${gold}`;
+  if (levelChip) levelChip.textContent = `LV ${level}`;
+  drawLobbyFigure();
   const canRename = !profile || profile.canRename !== false;
   el.btnRename.disabled = !canRename;
   el.btnRename.textContent = canRename
@@ -1005,6 +1116,20 @@ for (const [control, id] of [['skill1', 'whirl'], ['skill2', 'nova']]) {
     pressed.skill = id;
   });
 }
+
+document.querySelectorAll('[data-lobby-tab]').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    const which = tab.dataset.lobbyTab;
+    if (which === 'bag') openBag();
+    else if (which === 'missions') document.getElementById('newsBoard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    else if (which === 'season') toast('The winter event opens in January', 'chest');
+  });
+});
+
+document.getElementById('btnFullscreenLobby')?.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+});
 
 const btnFullscreen = document.getElementById('btnFullscreen');
 function refreshFullscreenLabel() {

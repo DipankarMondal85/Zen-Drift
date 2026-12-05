@@ -178,31 +178,46 @@
     </section>
 
     <section class="screen" id="screenTitle">
-      <div class="card">
-        <h1>ZenDrift</h1>
-        <p class="tag">
-          The Ember Warden has woken in the north-east. Cross the wilds, grow strong, and put it
-          down.
-        </p>
-        <div class="hero-card">
-          <div class="hero-avatar" id="lobbyAvatar">?</div>
-          <div class="hero-meta">
-            <b id="lobbyName">Wanderer</b>
-            <span id="lobbyDetail">level 1 · 0 gold</span>
+      <div class="lobby">
+        <div class="lobby-street"></div>
+        <div class="lobby-lamp left"></div>
+        <div class="lobby-lamp right"></div>
+        <div class="lobby-car"></div>
+
+        <div class="lobby-top">
+          <div class="hero-card">
+            <div class="hero-avatar" id="lobbyAvatar">?</div>
+            <div class="hero-meta">
+              <b id="lobbyName">Wanderer</b>
+              <span id="lobbyDetail">level 1 · 0 gold</span>
+            </div>
+            <button class="ghost small" id="btnRename" type="button">Rename</button>
           </div>
-          <button class="ghost small" id="btnRename" type="button">Rename</button>
-        </div>
-        <div class="field hidden" id="renameRow">
-          <span>New name (once a month)</span>
-          <div class="row">
-            <input id="renameName" maxlength="16" autocomplete="off" spellcheck="false" />
-            <button class="primary small" id="btnRenameSave" type="button">Save</button>
+          <div class="lobby-purse">
+            <div class="purse-chip" id="purseGold">🪙 0</div>
+            <div class="purse-chip" id="purseLevel">LV 1</div>
+            <button class="ghost small" id="btnFullscreenLobby" type="button" title="Fullscreen">⛶</button>
           </div>
         </div>
-        <p class="status" id="renameStatus"></p>
-        <div class="field">
-          <span>Companion</span>
-          <div class="pets" id="petPick">
+
+        <div class="lobby-side">
+          <section class="board" id="newsBoard">
+            <h2>What's new</h2>
+            <ul class="news">
+              <li><b>Whirl</b> and <b>Nova</b> — two abilities on keys 1 and 2.</li>
+              <li><b>Companions</b> — the fox darts, the pup holds the line.</li>
+              <li><b>Three heals</b> — one button, bandage to elixir.</li>
+            </ul>
+          </section>
+          <section class="board">
+            <h2>Hall of Legends</h2>
+            <ol id="legends"><li class="empty">No one has felled the Warden yet</li></ol>
+          </section>
+        </div>
+
+        <div class="lobby-stage">
+          <canvas id="lobbyFigure" width="430" height="310"></canvas>
+          <div class="pets lobby-pets" id="petPick">
             <button type="button" class="pet-card active" data-pet="fox">
               <b>Ember Fox</b><i>quick · light</i>
             </button>
@@ -211,18 +226,24 @@
             </button>
           </div>
         </div>
-        <div class="row">
-          <button class="primary" id="btnNew" type="button">New game</button>
+
+        <div class="lobby-bottom">
+          <button class="start" id="btnNew" type="button">START</button>
           <button class="ghost" id="btnContinue" type="button">Continue</button>
+          <div class="lobby-tabs">
+            <button type="button" class="lobby-tab" data-lobby-tab="bag">Bag</button>
+            <button type="button" class="lobby-tab" data-lobby-tab="missions">Missions</button>
+            <button type="button" class="lobby-tab" data-lobby-tab="season">Season</button>
+          </div>
         </div>
-        <section class="board" id="newsBoard">
-          <h2>What's new</h2>
-          <ul class="news">
-            <li><b>Whirl</b> and <b>Nova</b> — two abilities on keys 1 and 2.</li>
-            <li><b>Companions</b> — the fox darts, the pup holds the line.</li>
-            <li><b>Three heals</b> — one button, bandage to elixir.</li>
-          </ul>
-        </section>
+
+        <div class="rename-row hidden" id="renameRow">
+          <input id="renameName" maxlength="16" autocomplete="off" spellcheck="false" placeholder="New name (once a month)" />
+          <button class="primary small" id="btnRenameSave" type="button">Save</button>
+        </div>
+        <p class="status lobby-status" id="renameStatus"></p>
+      </div>
+    </section>
         <section class="board">
           <h2>Hall of Legends</h2>
           <ol id="legends"><li class="empty">No one has felled the Warden yet</li></ol>
