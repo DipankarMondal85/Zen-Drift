@@ -10,6 +10,9 @@ URL so saves are still sealed, and a warning says a dedicated key is better.
 
 Old rows that were written as plain JSON still load: anything without the
 "enc" marker is treated as legacy and read as-is.
+
+If the `cryptography` library is missing on a host, saves are written unsealed
+and a warning is logged. A broken site is worse than an unsealed row.
 """
 
 from __future__ import annotations
@@ -20,7 +23,10 @@ import json
 import logging
 import os
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+try:  # pragma: no cover - the happy path is exercised by the tests
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+except Exception:  # the library is not installed on this host
+    AESGCM = None
 
 log = logging.getLogger("zendrift.crypto")
 
@@ -45,6 +51,11 @@ def seal(state: dict) -> dict:
     """Wrap a save in a single sealed field, ready for the jsonb column."""
     if not isinstance(state, dict):
         return {MARKER: ""}
+
+    if AESGCM is None:
+        log.warning("cryptography is not installed: saving without encryption")
+        return state
+
     raw = json.dumps(state, separators=(",", ":")).encode("utf-8")
     nonce = os.urandom(_NONCE_BYTES)
     sealed = AESGCM(_key()).encrypt(nonce, raw, None)
@@ -67,6 +78,10 @@ def open_sealed(stored) -> dict | None:
     if MARKER not in stored:
         # legacy plain save
         return stored
+
+    if AESGCM is None:
+        log.warning("cryptography is not installed: cannot open a sealed save")
+        return None
 
     try:
         blob = base64.b64decode(stored[MARKER])
