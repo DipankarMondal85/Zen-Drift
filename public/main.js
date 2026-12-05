@@ -803,7 +803,6 @@ el.btnRename.addEventListener('click', () => {
 el.btnRenameSave.addEventListener('click', saveRename);
 
 function startGame(save = null) {
-  localStorage.setItem(NAME_KEY, heroName());
   const seed = save ? save.seed : (Date.now() % 900000) + 1013;
   const savedGender = save && save.player && save.player.gender;
   game = createGame({ seed, save, gender: savedGender || heroGender(), petId: petChoice });
