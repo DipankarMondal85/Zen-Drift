@@ -241,6 +241,16 @@ body {
   background: rgba(255, 214, 102, 0.1);
 }
 
+.login-full {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+#screenLogin .card {
+  position: relative;
+}
+
 .news {
   margin: 0;
   padding-left: 16px;
