@@ -2209,7 +2209,9 @@ telegram.init({
   onResize: () => refreshLayout(),
 });
 telegram.setBackVisible(false);
-// runSplash();  // built, but the timing is not right yet - see the note in the commit
+// The splash is built but switched off until its timing is right. Remove the
+// element, or it would sit over the whole game for ever.
+document.getElementById('splash')?.remove();
 bootAccount();
 checkBuild();
 
