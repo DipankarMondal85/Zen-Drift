@@ -500,10 +500,24 @@ def test_security_headers_are_present(static_dir):
     response = make_client(FakeStore(), static_dir).get("/api/health")
     assert response.headers["x-content-type-options"] == "nosniff"
     csp = response.headers["content-security-policy"]
-    assert "default-src 'self'" in csp and "frame-ancestors" in csp
+
+    # Parse the policy into directives, then compare whole tokens. A substring
+    # check on a header is exactly the pattern that lets a lookalike origin
+    # through, so the test does it properly too.
+    directives = {}
+    for part in csp.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        name, _, rest = part.partition(" ")
+        directives[name] = rest.split()
+
+    assert directives.get("default-src") == ["'self'"]
+    ancestors = directives.get("frame-ancestors", [])
     # the game is embedded on the Noval Network site, and inside Telegram
-    assert "https://noval-network.vercel.app" in csp
-    assert "https://web.telegram.org" in csp
+    assert "https://noval-network.vercel.app" in ancestors
+    assert "https://web.telegram.org" in ancestors
+    assert "'self'" in ancestors
     # X-Frame-Options would override the CSP and block the embed
     assert "x-frame-options" not in {k.lower() for k in response.headers}
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"

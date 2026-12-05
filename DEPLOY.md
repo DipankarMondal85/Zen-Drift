@@ -78,3 +78,30 @@ the backend. Telegram Mini Apps require HTTPS.
   reconnect attempts) instead of hanging, and recovers on its own when it comes back.
 - The gateway shuts down gracefully on `SIGTERM`; the client reconnects with backoff.
 - `lib/pq` is vendored in `third_party/`, so the Go build needs no module proxy.
+
+## Keeping the free gateway awake
+
+A free Render web service stops after **15 minutes without traffic**, and the next
+player then waits 30–60 seconds for it to wake. While somebody is connected to the
+socket the service counts as busy, so this only bites the first player after a quiet
+spell.
+
+The repository carries a scheduled workflow that fixes this for nothing:
+
+1. Deploy the gateway (see above) and note its health URL, for example
+   `https://zendrift-gateway.onrender.com/healthz`.
+2. GitHub → **Settings → Secrets and variables → Actions → New repository secret**
+   → name `WS_HEALTH_URL`, value that URL.
+3. Nothing else. `.github/workflows/keepalive.yml` calls it every ten minutes, so
+   the service never sees fifteen idle minutes.
+
+Two limits worth knowing: GitHub runs schedules on a best-effort basis (a run can be
+a few minutes late, which is fine at a fifteen minute window), and it disables a
+schedule in a public repository after 60 days without commits — any push restarts it.
+
+If you would rather not depend on GitHub, the same thing works from a free pinger
+such as cron-job.org: create a job for the health URL, every 10 minutes, and it does
+the same job.
+
+Only when you want zero cold starts is a paid plan needed (Render Starter). Docker
+makes no difference to the sleep policy either way.

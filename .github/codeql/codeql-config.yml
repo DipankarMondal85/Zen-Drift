@@ -1,0 +1,5 @@
+# third_party/ is a vendored copy of lib/pq, kept so the Go build needs no
+# module proxy. It is not our code and we do not change it, so scanning it only
+# produces findings we can do nothing about.
+paths-ignore:
+  - third_party

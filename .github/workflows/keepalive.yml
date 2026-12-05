@@ -1,0 +1,42 @@
+# Keeps the free gateway awake.
+#
+# Render's free tier stops a web service after 15 minutes without traffic, and
+# the next player then waits 30-60 seconds for it to wake. One small request
+# every ten minutes means it never sees 15 idle minutes.
+#
+# Nothing is pinged until the URL is set: add the gateway's health URL as a
+# repository secret named WS_HEALTH_URL (Settings -> Secrets and variables ->
+# Actions). For example: https://zendrift-gateway.onrender.com/healthz
+#
+# Two honest limits of this approach:
+#   - GitHub runs scheduled jobs on a best-effort basis; a run can be several
+#     minutes late. That is fine at a 15 minute sleep window.
+#   - GitHub disables a schedule in a public repo after 60 days with no commits.
+#     Any push restarts it, so this repo's own commits keep it alive.
+
+name: Keep the gateway awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the health endpoint
+        env:
+          URL: ${{ secrets.WS_HEALTH_URL }}
+        run: |
+          if [ -z "$URL" ]; then
+            echo "WS_HEALTH_URL is not set yet - nothing to ping."
+            exit 0
+          fi
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 --retry 2 --retry-delay 5 "$URL")
+          echo "health endpoint answered $code"
+          test "$code" = "200"

@@ -288,7 +288,7 @@ def create_app(
             current.ping()
         except Exception as exc:  # noqa: BLE001 - the reason goes to the client
             return JSONResponse(
-                {"ok": False, "db": False, "reason": str(exc)}, status_code=503
+                {"ok": False, "db": False, "reason": "database unreachable"}, status_code=503
             )
         return JSONResponse({"ok": True, "db": True})
 
@@ -394,7 +394,7 @@ def create_app(
         try:
             player = player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
         except InitDataError as exc:
-            return json_error(401, f"Telegram verification failed: {exc}")
+            return json_error(401, "Telegram verification failed")
         return JSONResponse({"verified": True, "playerId": player, "version": VERSION})
 
     # ---- sign in -------------------------------------------------------
@@ -479,7 +479,7 @@ def create_app(
         try:
             player_id = player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
         except InitDataError as exc:
-            return json_error(401, f"Telegram verification failed: {exc}")
+            return json_error(401, "Telegram verification failed")
         try:
             account = current.account_by_player(player_id)
             if account is None:
@@ -670,7 +670,7 @@ def create_app(
         try:
             owner = player_id_from(header, app.state.bot_token)
         except InitDataError as exc:
-            return json_error(401, f"Telegram verification failed: {exc}")
+            return json_error(401, "Telegram verification failed")
         if owner != player_id:
             return json_error(403, "That save belongs to another player")
         return None
