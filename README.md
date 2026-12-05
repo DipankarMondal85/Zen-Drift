@@ -7,7 +7,7 @@
 <p align="center"><strong>An open-world action RPG that runs in a browser tab — and as a Telegram Mini App.</strong></p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-2.7.0-ff9a5c" />
+  <img alt="version" src="https://img.shields.io/badge/version-2.8.0-ff9a5c" />
   <img alt="licence" src="https://img.shields.io/badge/licence-MIT-6ee08a" />
   <img alt="python" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" />
   <img alt="go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" />
@@ -17,11 +17,17 @@
 </p>
 
 <p align="center">
+  <a href="https://zendrift.quarry.dpdns.org/"><img alt="Play in a browser" src="https://img.shields.io/badge/PLAY-BROWSER-ff9a5c?style=for-the-badge" /></a>
+  <a href="https://t.me/ZenDriftBot"><img alt="Play in Telegram" src="https://img.shields.io/badge/PLAY-TELEGRAM-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" /></a>
+  <a href="https://noval-network.vercel.app/"><img alt="Play on Noval Network" src="https://img.shields.io/badge/PLAY-NOVAL%20NETWORK-6ee08a?style=for-the-badge" /></a>
+</p>
+
+<p align="center">
   <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/gameplay.gif" alt="ZenDrift gameplay" width="720" /></a>
 </p>
 
 <p align="center">
-  <img src="docs/india-patch.png" width="92" alt="Made in India" />
+  <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/india-patch.png" width="92" alt="Made in India — play ZenDrift" /></a>
 </p>
 
 <p align="center"><a href="https://zendrift.quarry.dpdns.org/"><strong>▶ Play ZenDrift</strong></a></p>
