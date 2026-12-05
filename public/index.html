@@ -75,6 +75,8 @@
           <span class="live" id="live" title="Realtime: connecting">live</span>
           <button class="bag-btn" id="btnBag" type="button" title="Bag (I)">Bag</button>
           <button class="bag-btn" id="btnFullscreen" type="button" title="Fullscreen">Full</button>
+          <button class="bag-btn" id="btnRecall" type="button" title="Back to camp (R)">Camp</button>
+          <button class="bag-btn hidden" id="btnSleep" type="button" title="Sleep until dawn">Sleep</button>
         </div>
         <div class="bar hp"><i id="hpFill"></i><span id="hpText">100 / 100</span></div>
         <div class="bar xp"><i id="xpFill"></i></div>
@@ -105,7 +107,7 @@
       <button class="rbtn attack" id="btnAttack" data-control="attack" type="button"><span class="label">Attack</span><span class="key">J</span></button>
       <button class="rbtn dodge" id="btnDodge" data-control="dodge" type="button"><span class="label">Dodge</span><span class="key">Shift</span></button>
       <button class="rbtn potion heal" id="btnHeal" data-control="heal" type="button"><span class="label">Heal</span><span class="key">Q</span></button>
-      <button class="rbtn skill" id="btnSkill1" data-control="skill1" type="button"><span class="label">Whirl</span><span class="key">1</span></button>
+      <button class="rbtn skill" id="btnSkill1" data-control="skill1" type="button"><span class="label">Whistle</span><span class="key">1</span></button>
       <button class="rbtn skill" id="btnSkill2" data-control="skill2" type="button"><span class="label">Nova</span><span class="key">2</span></button>
       <button class="layout-btn" id="btnLayout" type="button">Move buttons</button>
       <button class="layout-btn done hidden" id="btnLayoutDone" type="button">Done</button>
@@ -207,7 +209,7 @@
         <div class="lobby-lamp right"></div>
 
         <div class="lobby-top">
-          <div class="hero-card">
+          <div class="hero-card" id="lobbyAccount" role="button" tabindex="0" title="Your account">
             <div class="hero-avatar" id="lobbyAvatar">?</div>
             <div class="hero-meta">
               <b id="lobbyName">Wanderer</b>
@@ -231,6 +233,8 @@
             <div class="modal-head">
               <div class="modal-tabs">
                 <button type="button" class="modal-tab on" data-panel="bag">Bag</button>
+                <button type="button" class="modal-tab" data-panel="store">Store</button>
+                <button type="button" class="modal-tab" data-panel="account">Account</button>
                 <button type="button" class="modal-tab" data-panel="missions">Missions</button>
                 <button type="button" class="modal-tab" data-panel="pets">Pets</button>
                 <button type="button" class="modal-tab" data-panel="season">Season</button>
@@ -302,7 +306,7 @@
       <div class="card small">
         <h2 class="kicker dead">You fell</h2>
         <p class="tag" id="deathText">The wilds keep a quarter of your gold.</p>
-        <button class="primary" id="btnRevive" type="button">Rise again at camp</button>
+        <button class="primary" id="btnRevive" type="button">Back to the lobby</button>
       </div>
     </section>
 

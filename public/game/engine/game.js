@@ -27,16 +27,22 @@ import {
   TILE,
 } from './world.js';
 
+/** True between 19:00 and 05:00 - the hours when the wilds bite harder. */
+export function nightNow(date = new Date()) {
+  const hour = date.getHours();
+  return hour >= 19 || hour < 5;
+}
+
 export const ABILITIES = {
   whirl: {
     id: 'whirl',
-    name: 'Whirl',
+    name: 'Whistle',
     key: '1',
     unlock: 2,
     cooldown: 8,
     radius: 74,
-    mult: 1.5,
-    desc: 'A full circle of steel. Hits everything around you.',
+    mult: 0.6,
+    desc: 'Call your companion to your side. It arrives angry, and hits everything near you.',
   },
   nova: {
     id: 'nova',
@@ -117,6 +123,8 @@ export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' 
   };
 
   state.pet = makePet(save?.petId || petId, world.start.x - 34, world.start.y + 6);
+  state.campX = world.start.x;
+  state.campY = world.start.y;
 
   state.wildlife = (world.wildlife || []).map((w) => ({
     ...w,
@@ -293,6 +301,7 @@ function gainXp(state, amount) {
 }
 
 function damagePlayer(state, amount, fromX, fromY) {
+  if (nightNow() && !state.rested) amount *= 1.35;
   const p = state.player;
   if (!p.alive || p.invuln > 0 || p.dodgeTimer > 0) return;
   p.hp -= amount;
@@ -380,6 +389,32 @@ export function abilityReady(state, id) {
 }
 
 /** Fire an ability: everything inside its radius takes the hit. */
+/** Send the hero home to camp. Returns what happened, so the UI can say it. */
+/** Sleep through the night: monsters hit normally again until the next dusk. */
+export function sleepTillDawn(state) {
+  if (!nightNow()) return { ok: false, reason: 'It is not night yet' };
+  if (state.rested) return { ok: false, reason: 'Already rested tonight' };
+  state.rested = true;
+  const p = state.player;
+  p.hp = p.maxHp;
+  addEvent(state, 'sleep', 'You sleep until dawn. The wilds calm.');
+  return { ok: true, reason: 'You sleep until dawn' };
+}
+
+export function recallToCamp(state) {
+  const p = state.player;
+  if (state.recallCd > 0) {
+    return { ok: false, reason: `Recall ready in ${Math.ceil(state.recallCd)}s` };
+  }
+  if (!state.campX && !state.campY) return { ok: false, reason: 'No camp yet' };
+  p.x = state.campX;
+  p.y = state.campY;
+  p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * 0.15));
+  state.recallCd = 45;
+  addEvent(state, 'recall', 'Back at camp.');
+  return { ok: true, reason: 'Back at camp' };
+}
+
 export function castSkill(state, id) {
   const check = abilityReady(state, id);
   if (!check.ok) return check;
@@ -390,6 +425,15 @@ export function castSkill(state, id) {
 
   const power = (p.atk + weaponBonus(state)) * ability.mult;
   let hits = 0;
+
+  if (id === 'whirl' && state.pet) {
+    // the whistle is a call: the companion comes, and bites harder for a while
+    const side = p.facing.x >= 0 ? 1 : -1;
+    state.pet.x = p.x + side * 26;
+    state.pet.y = p.y + 6;
+    state.pet.whistleBoost = 6;          // seconds of extra bite
+    addFloat(state, p.x, p.y - 40, 'Whistle!', '#9fe8ff', 14);
+  }
   for (const monster of state.monsters) {
     if (monster.dead) continue;
     if (Math.hypot(monster.x - p.x, monster.y - p.y) > ability.radius + monster.r) continue;
@@ -1011,6 +1055,7 @@ export function step(state, dt, input = {}) {
     updateMonster(state, monster, dt);
   }
   state.monsters = state.monsters.filter((m) => !m.dead || m.flash > 0);
+  state.recallCd = Math.max(0, (state.recallCd || 0) - dt);
 
   // Projectiles.
   for (const shot of state.projectiles) {

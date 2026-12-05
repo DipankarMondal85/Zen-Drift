@@ -2,7 +2,7 @@
 
 import { createGame, step, serialize, revive, equipItemById } from '/game/engine/game.js';
 import { ITEMS, itemById } from '/game/engine/items.js';
-import { ABILITIES } from '/game/engine/game.js';
+import { ABILITIES, nightNow, recallToCamp, sleepTillDawn } from '/game/engine/game.js';
 import { PETS } from '/game/engine/pet.js';
 import { createRenderer } from '/game/render.js';
 import { telegram } from '/shared/telegram.js';
@@ -1116,6 +1116,76 @@ function renderLobbyPanel(kind) {
     return;
   }
 
+  if (kind === 'store') {
+    const head = document.createElement('h3');
+    head.textContent = 'Store';
+    body.append(head);
+
+    const note = document.createElement('p');
+    note.className = 'modal-note';
+    note.textContent = 'Buying happens here in the lobby, never mid-run.';
+    body.append(note);
+
+    const ul = document.createElement('ul');
+    const owned = new Set((data.inventory || []).concat([data.equipped.weapon, data.equipped.outfit]).filter(Boolean));
+    for (const item of Object.values(ITEMS).filter((i) => i.price > 0 && !owned.has(i.id))) {
+      const can = data.gold >= item.price;
+      const li = document.createElement('li');
+      li.className = 'modal-row';
+      li.innerHTML = `
+        <span class="bag-icon">${itemIcon(item.id)}</span>
+        <div class="grow"><b>${item.name}</b><span>${item.desc || ''}</span></div>
+        <button class="ghost small" type="button" ${can ? '' : 'disabled'}>${item.price} 🪙</button>`;
+      li.querySelector('button').addEventListener('click', () => {
+        if (!can) return;
+        if (game && game.player) {
+          game.player.gold -= item.price;
+          grantItem(game, item.id);
+          writeSave();
+        } else {
+          const save = readSave() || { player: {} };
+          save.player = save.player || {};
+          save.player.gold = (save.player.gold || 0) - item.price;
+          save.player.inventory = save.player.inventory || [];
+          save.player.inventory.push(item.id);
+          save.savedAt = Date.now();
+          try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private */ }
+        }
+        toast(`${item.name} bought`, 'chest');
+        paintLobby();
+        renderLobbyPanel('store');
+      });
+      ul.append(li);
+    }
+    body.append(ul);
+    return;
+  }
+
+  if (kind === 'account') {
+    const head = document.createElement('h3');
+    head.textContent = 'Account';
+    body.append(head);
+
+    const mins = Math.max(1, Math.round((Date.now() - sessionStart) / 60000));
+    const rows = [
+      ['Name', profile?.name || 'Wanderer'],
+      ['Level', String(data.level)],
+      ['Gold', `${data.gold} 🪙`],
+      ['Beasts slain', String(data.kills)],
+      ['Playing this sitting', `${Math.floor(mins / 60)}h ${mins % 60}m`],
+      ['Mode', readSession() ? 'signed in' : 'guest (saved in this browser)'],
+    ];
+    const ul = document.createElement('ul');
+    for (const [label, value] of rows) {
+      const li = document.createElement('li');
+      li.className = 'modal-row';
+      li.innerHTML = `<div class="grow"><b>${label}</b><span>${value}</span></div>`;
+      ul.append(li);
+    }
+    body.append(ul);
+    return;
+  }
+
   if (kind === 'pets') {
     const head = document.createElement('h3');
     head.textContent = 'Companions';
@@ -1178,6 +1248,8 @@ function openLobbyPanel(kind) {
   document.querySelectorAll('.modal-tab').forEach((t) => t.classList.toggle('on', t.dataset.panel === kind));
   renderLobbyPanel(kind);
 }
+
+document.getElementById('lobbyAccount')?.addEventListener('click', () => openLobbyPanel('account'));
 
 document.querySelectorAll('.modal-tab').forEach((tab) => {
   tab.addEventListener('click', () => {
@@ -1628,8 +1700,6 @@ function bagRow(id) {
     if (result.ok) {
       toast(result.message, 'chest');
       renderBag();
-  renderStore();
-  renderMissions();
       updateHud();
       writeSave();
     } else {
@@ -1743,8 +1813,6 @@ function openBag() {
   paused = true;
   writeSave();
   renderBag();
-  renderStore();
-  renderMissions();
   showScreen('bag');
 }
 
@@ -1805,6 +1873,27 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 el.btnBag.addEventListener('click', () => (paused ? closeBag() : openBag()));
+
+/* Back to camp, and sleeping through the night. */
+document.getElementById('btnRecall')?.addEventListener('click', () => {
+  if (!game || !running) return;
+  const result = recallToCamp(game);
+  toast(result.reason, result.ok ? 'chest' : 'levelup');
+});
+
+document.getElementById('btnSleep')?.addEventListener('click', () => {
+  if (!game || !running) return;
+  const result = sleepTillDawn(game);
+  toast(result.reason, result.ok ? 'chest' : 'levelup');
+  refreshNight();
+});
+
+/** The sleep button only makes sense after dark. */
+function refreshNight() {
+  const btn = document.getElementById('btnSleep');
+  if (!btn) return;
+  btn.classList.toggle('hidden', !nightNow() || !running);
+}
 el.btnBagClose.addEventListener('click', closeBag);
 
 function togglePause(force) {
@@ -2155,13 +2244,13 @@ document.getElementById('btnQuit').addEventListener('click', () => {
   backToTitle();
 });
 document.getElementById('btnRevive').addEventListener('click', () => {
-  if (!game) return;
-  revive(game);
-  running = true;
+  // A fallen run ends here: the player returns to the lobby, not to camp.
+  if (game) writeSave();
+  running = false;
   paused = false;
-  showScreen(null);
-  writeSave();
-  toast('You rise at camp', 'chest');
+  showScreen('title');
+  paintLobby();
+  toast('Back in the lobby', 'chest');
 });
 document.getElementById('btnAgain').addEventListener('click', () => {
   localStorage.removeItem(SAVE_KEY);

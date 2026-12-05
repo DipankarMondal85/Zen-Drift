@@ -948,6 +948,19 @@ export function createRenderer(canvas) {
       ctx.fillRect(spot.x - 1.5, spot.y - 1.5, 3, 3);
     }
 
+    // enemies in the window: red dots, so a hunt is never a blind walk
+    for (const monster of state.monsters) {
+      if (monster.dead) continue;
+      const mx = monster.x / TILE;
+      const my = monster.y / TILE;
+      if (mx < sx || mx > sx + span || my < sy || my > sy + span) continue;
+      const spot = toPanel(mx, my);
+      ctx.fillStyle = monster.type === 'warden' ? '#ff5a5a' : 'rgba(255, 110, 110, 0.85)';
+      ctx.beginPath();
+      ctx.arc(spot.x, spot.y, monster.type === 'warden' ? 3.2 : 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // the hero, with a soft ring so the eye finds them at a glance
     const hero = toPanel(px, py);
     ctx.fillStyle = 'rgba(143, 227, 255, 0.25)';
