@@ -625,6 +625,40 @@ function playerId() {
 let pushTimer = 0;
 let pushBusy = false;
 
+/**
+ * A guest's progress lives in the browser, and a cleared cache would take it
+ * with it. So it is copied to the server as well - on every normal save, and
+ * once more when the player leaves the page.
+ */
+function flushSave() {
+  if (!game) return;
+  let snapshot;
+  try {
+    snapshot = serialize(game);
+    snapshot.savedAt = Date.now();
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+  } catch {
+    return;
+  }
+  const id = playerId();
+  if (!id) return;
+  try {
+    fetch(`/api/save/${id}`, {
+      method: 'PUT',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ state: snapshot }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    /* the browser refused - the local copy is still there */
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushSave();
+});
+window.addEventListener('pagehide', () => flushSave());
+
 function pushSave(snapshot) {
   const id = playerId();
   if (!id || !snapshot) return;
@@ -637,7 +671,7 @@ function pushSave(snapshot) {
       await fetch(`/api/save/${id}`, {
         method: 'PUT',
         headers: authHeaders({ 'content-type': 'application/json' }),
-        body: JSON.stringify({ state: snapshot }),
+        body: JSON.stringify({ state: { ...snapshot, savedAt: Date.now() } }),
         keepalive: true,
       });
     } catch {
@@ -665,6 +699,8 @@ function writeSave() {
   if (!game) return;
   try {
     const snapshot = serialize(game);
+    // stamped, so the newest copy wins when the browser and the server differ
+    snapshot.savedAt = Date.now();
     localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
     pushSave(snapshot);
     if (el.saveInfo) {
@@ -1211,10 +1247,33 @@ function showLobby() {
   showScreen('title');
 }
 
+/**
+ * A guest who signs in keeps what they earned: the browser save is copied to
+ * the account, so the hero they were playing does not vanish on the next boot.
+ */
+async function adoptGuestSave(accountPlayerId) {
+  if (!accountPlayerId) return;
+  const local = readSave();
+  if (!local) return;
+  try {
+    await fetch(`/api/save/${accountPlayerId}`, {
+      method: 'PUT',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ state: { ...local, savedAt: Date.now() } }),
+    });
+    toast('Your guest progress moved to this account');
+  } catch {
+    /* the local copy is still there */
+  }
+}
+
 const login = createLogin({
   root: el.screens.login,
   statusEl: document.getElementById('loginStatus'),
-  onSignedIn: () => bootAccount(),
+  onSignedIn: async (data) => {
+    if (data && data.playerId) await adoptGuestSave(data.playerId);
+    bootAccount();
+  },
 });
 
 async function bootAccount() {
@@ -1741,13 +1800,19 @@ async function confirmIdentity() {
 }
 
 async function restoreFromServer() {
-  if (readSave()) return;                 // this device already has one
+  const local = readSave();
   const remote = await pullSave();
   if (!remote) return;
+
+  // Both copies exist for a guest: keep whichever was written last.
+  const localAt = (local && local.savedAt) || 0;
+  const remoteAt = remote.savedAt || 0;
+  if (local && localAt >= remoteAt) return;
+
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(remote));
     refreshTitle();
-    toast('Progress restored from your account');
+    toast(local ? 'Newer progress restored from the server' : 'Progress restored');
   } catch {
     /* ignore */
   }
