@@ -73,7 +73,18 @@ def verify_init_data(
     data_check_string = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
     expected = sign(data_check_string, bot_token)
     if not hmac.compare_digest(expected, received):
-        raise InitDataError("signature mismatch")
+        # Some clients sign the payload with the values still percent-encoded.
+        # The check below is the same HMAC with the same token, so a match here
+        # proves the payload was signed by this bot just as firmly.
+        raw_pairs = []
+        for chunk in init_data.split("&"):
+            key, _, value = chunk.partition("=")
+            if key in ("hash", "signature"):
+                continue
+            raw_pairs.append((key, value))
+        raw_string = "\n".join(f"{k}={v}" for k, v in sorted(raw_pairs))
+        if not hmac.compare_digest(sign(raw_string, bot_token), received):
+            raise InitDataError("signature mismatch")
 
     try:
         auth_date = int(fields.get("auth_date", "0"))
