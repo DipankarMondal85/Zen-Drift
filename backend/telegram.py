@@ -104,3 +104,48 @@ def player_id_from(init_data: str, bot_token: str, *, max_age: int = DEFAULT_MAX
     if not isinstance(user, dict) or not user.get("id"):
         raise InitDataError("no user in payload")
     return f"tg:{user['id']}"
+
+
+def widget_secret(bot_token: str) -> bytes:
+    """The Login Widget uses a different secret: sha256 of the bot token."""
+    return hashlib.sha256(bot_token.encode()).digest()
+
+
+def sign_widget(fields: dict, bot_token: str) -> str:
+    """The hash Telegram's Login Widget would carry for these fields."""
+    check = "\n".join(f"{k}={v}" for k, v in sorted(fields.items()) if k != "hash")
+    return hmac.new(widget_secret(bot_token), check.encode(), hashlib.sha256).hexdigest()
+
+
+def verify_login_widget(fields: dict, bot_token: str, max_age: int = DEFAULT_MAX_AGE) -> str:
+    """Check a Login Widget payload and return the verified player id.
+
+    The widget is what makes "Continue with Telegram" work in an ordinary
+    browser, where there is no initData to sign. Telegram sends id, first_name,
+    auth_date and a hash; the hash proves Telegram wrote it.
+    """
+    if not bot_token:
+        raise InitDataError("Telegram sign-in is not configured")
+
+    sent = str(fields.get("hash") or "")
+    if not sent:
+        raise InitDataError("The login payload has no hash")
+
+    try:
+        stamp = int(fields.get("auth_date") or 0)
+    except (TypeError, ValueError):
+        raise InitDataError("The login payload has no date") from None
+
+    if stamp <= 0:
+        raise InitDataError("The login payload has no date")
+    if max_age and time.time() - stamp > max_age:
+        raise InitDataError("That login has expired - try again")
+
+    expected = sign_widget(fields, bot_token)
+    if not hmac.compare_digest(expected, sent):
+        raise InitDataError("Telegram verification failed")
+
+    user_id = fields.get("id")
+    if not user_id:
+        raise InitDataError("The login payload has no user")
+    return f"tg:{user_id}"

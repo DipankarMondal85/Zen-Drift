@@ -1904,6 +1904,41 @@ function hideTelegramDoor() {
   if (inside) btn.textContent = `Continue as ${telegram.user().name || 'your Telegram self'}`;
 }
 
+/* In a plain browser there is no initData to sign, so Telegram offers the Login
+   Widget instead: a button that hands back a payload signed with the same bot
+   token. It only appears once the bot's domain is set in BotFather. */
+function mountTelegramWidget() {
+  const box = document.getElementById('telegramWidget');
+  if (!box || telegram.user()) return;      // inside Telegram the SDK is enough
+
+  window.onTelegramAuth = async (user) => {
+    const status = document.getElementById('loginStatus');
+    try {
+      const res = await fetch('/api/auth/telegram/widget', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(user),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) throw new Error(data.error || 'Telegram sign-in failed');
+      writeSession({ token: data.token, playerId: data.playerId });
+      bootAccount();
+    } catch (err) {
+      if (status) status.textContent = err.message || 'Telegram sign-in failed';
+    }
+  };
+
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = 'https://telegram.org/js/telegram-widget.js?22';
+  script.setAttribute('data-telegram-login', 'ZenDrift_bot');
+  script.setAttribute('data-size', 'large');
+  script.setAttribute('data-radius', '10');
+  script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+  script.setAttribute('data-request-access', 'write');
+  box.append(script);
+}
+
 async function telegramSignIn() {
   const status = document.getElementById('loginStatus');
   const initData = tgInitData();
@@ -2918,6 +2953,7 @@ function keepFieldInView() {
 
 keepFieldInView();
 hideTelegramDoor();
+mountTelegramWidget();
 goFullscreenOnRotate();
 runSplash();
 bootAccount();

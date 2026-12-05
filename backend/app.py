@@ -38,7 +38,7 @@ from .auth import (
     verify_password,
 )
 from .telegram_bot import handle_update
-from .telegram import InitDataError, player_id_from
+from .telegram import InitDataError, player_id_from, verify_login_widget
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -632,6 +632,34 @@ def create_app(
         try:
             player_id = player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
         except InitDataError as exc:
+            return json_error(401, "Telegram verification failed")
+        try:
+            account = current.account_by_player(player_id)
+            if account is None:
+                current.create_account("telegram", player_id, None, player_id, secrets.token_hex(12))
+        except DatabaseUnavailable:
+            return json_error(503, "Accounts are unreachable right now")
+        return issue_session(current, player_id)
+
+    @app.post("/api/auth/telegram/widget")
+    async def telegram_widget_login(request: Request) -> JSONResponse:
+        """The Login Widget: what makes Telegram sign-in work in a browser."""
+        current = store_of()
+        if current is None:
+            return json_error(503, "Accounts are not configured")
+        if not app.state.bot_token:
+            return json_error(503, "Telegram sign-in is not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001 - a malformed body is a bad request
+            return json_error(400, "That login could not be read")
+        if not isinstance(payload, dict):
+            return json_error(400, "That login could not be read")
+        try:
+            player_id = verify_login_widget(payload, app.state.bot_token)
+        except InitDataError:
             return json_error(401, "Telegram verification failed")
         try:
             account = current.account_by_player(player_id)
