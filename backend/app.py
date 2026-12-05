@@ -805,8 +805,16 @@ class GameStatic(StaticFiles):
             response.headers["cache-control"] = "no-cache, no-store, must-revalidate"
             response.headers["cdn-cache-control"] = "no-store"
             response.headers["vercel-cdn-cache-control"] = "no-store"
+        elif path.endswith((".js", ".mjs", ".css")):
+            # Modules import each other by plain path (/engine/game.js), and the
+            # browser has no build id to compare there. A year-long immutable
+            # copy of a module is exactly how a fresh main.js ends up talking to
+            # an old game.js - which is a page where every button is dead.
+            # Revalidate instead: the file has an ETag, so this costs a 304.
+            response.headers["cache-control"] = "no-cache, must-revalidate"
         else:
-            # The URL already carries the build id, so this can be permanent.
-            response.headers["cache-control"] = "public, max-age=31536000, immutable"
+            # Images, fonts, the GIF: the HTML that points at them is never
+            # cached, so a stale picture is impossible.
+            response.headers["cache-control"] = "public, max-age=604800"
         response.headers["x-content-type-options"] = "nosniff"
         return response

@@ -123,6 +123,7 @@ def static_dir(tmp_path):
     (tmp_path / "style.css").write_text("body{margin:0}")
     (tmp_path / "engine").mkdir()
     (tmp_path / "engine" / "game.js").write_text("export const x = 1;")
+    (tmp_path / "logo.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
     return str(tmp_path)
 
 
@@ -279,12 +280,21 @@ def test_static_files(static_dir):
     assert "no-store" in index.headers["cache-control"]
     assert index.headers["vercel-cdn-cache-control"] == "no-store"
 
+    # Modules are imported by plain path, with no build id in the URL, so they
+    # must be revalidated rather than trusted for a year: a cached old module
+    # next to a fresh main.js is a page where nothing works.
     css = client.get("/style.css")
     assert css.status_code == 200
-    assert css.headers["cache-control"].startswith("public")
+    assert "no-cache" in css.headers["cache-control"]
 
     nested = client.get("/engine/game.js")
     assert nested.status_code == 200
+    assert "no-cache" in nested.headers["cache-control"]
+
+    # pictures may be cached: the HTML that points at them never is
+    picture = client.get("/logo.svg")
+    assert picture.status_code == 200
+    assert picture.headers["cache-control"].startswith("public")
     assert "export const" in nested.text
 
     assert client.get("/missing.js").status_code == 404
