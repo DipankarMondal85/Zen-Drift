@@ -104,6 +104,25 @@ const themeInfo = themeSummary(theme);
 const telemetry = createTelemetry({ version: VERSION });
 telemetry.start();
 
+/* The served build id. The shell carries it in a meta tag; if this copy was
+   served as a plain file (no rewrite), ask the API, so the footer always names
+   the deploy that is actually running. */
+async function stampBuild() {
+  let build = pageBuild;
+  if (!build || build === 'dev') {
+    try {
+      const res = await fetch('/api/version', { cache: 'no-store' });
+      if (res.ok) build = (await res.json()).build || build;
+    } catch {
+      /* offline: the footer keeps what it has */
+    }
+  }
+  if (!build) return;
+  const meta = document.querySelector('meta[name="zendrift-build"]');
+  if (meta) meta.content = build;
+  if (el.buildId) el.buildId.textContent = build;
+}
+
 // Inside Telegram the player already has a name — offer it when they create
 // their character. The name input lives on the create screen now.
 const tgUser = telegram.user();
@@ -1446,7 +1465,12 @@ function renderLobbyPanel(kind) {
     make.addEventListener('click', () => {
       coop.setName(heroName());
       coop.create();
-      setTimeout(() => { paintLobby(); renderLobbyPanel('coop'); }, 400);
+      // the socket may still be opening: ask once more if nothing came back
+      setTimeout(() => {
+        if (!coop.code) coop.create();
+        paintLobby();
+        renderLobbyPanel('coop');
+      }, 1200);
     });
     body.append(make);
 
@@ -1464,8 +1488,13 @@ function renderLobbyPanel(kind) {
     go.textContent = 'Join';
     go.addEventListener('click', () => {
       coop.setName(heroName());
-      coop.join(input.value);
-      setTimeout(() => { paintLobby(); renderLobbyPanel('coop'); }, 400);
+      const wanted = input.value;
+      coop.join(wanted);
+      setTimeout(() => {
+        if (!coop.code) coop.join(wanted);
+        paintLobby();
+        renderLobbyPanel('coop');
+      }, 1200);
     });
     joinRow.append(input, go);
     body.append(joinRow);
@@ -1477,7 +1506,11 @@ function renderLobbyPanel(kind) {
     open.addEventListener('click', () => {
       coop.setName(heroName());
       coop.join('');
-      setTimeout(() => { paintLobby(); renderLobbyPanel('coop'); }, 400);
+      setTimeout(() => {
+        if (!coop.code) coop.join('');
+        paintLobby();
+        renderLobbyPanel('coop');
+      }, 1200);
     });
     body.append(open);
 
@@ -2841,6 +2874,7 @@ setTimeout(refreshLayout, 1200);
 renderer.resize();
 initLayout();
 attachPinch();
+stampBuild();
 startLive();
 confirmIdentity().then(restoreFromServer);
 telegram.init({
