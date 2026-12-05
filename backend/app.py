@@ -632,7 +632,10 @@ def create_app(
         try:
             player_id = player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
         except InitDataError as exc:
-            return json_error(401, "Telegram verification failed")
+            return JSONResponse(
+                {"error": "Telegram verification failed", "reason": str(exc)[:80]},
+                status_code=401,
+            )
         try:
             account = current.account_by_player(player_id)
             if account is None:
@@ -659,8 +662,11 @@ def create_app(
             return json_error(400, "That login could not be read")
         try:
             player_id = verify_login_widget(payload, app.state.bot_token)
-        except InitDataError:
-            return json_error(401, "Telegram verification failed")
+        except InitDataError as exc:
+            return JSONResponse(
+                {"error": "Telegram verification failed", "reason": str(exc)[:80]},
+                status_code=401,
+            )
         try:
             account = current.account_by_player(player_id)
             if account is None:
