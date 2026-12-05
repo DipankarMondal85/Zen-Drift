@@ -1958,10 +1958,12 @@ async function restoreFromServer() {
 function refreshTitle() {
   const save = readSave();
   const cont = document.getElementById('btnContinue');
-  cont.disabled = !save;
-  cont.title = save
-    ? `Level ${save.player.level}, ${save.player.gold} gold`
-    : 'No saved run yet';
+  if (cont) {
+    cont.disabled = !save;
+    cont.title = save
+      ? `Level ${save.player.level}, ${save.player.gold} gold`
+      : 'No saved run yet';
+  }
   loadLegends();
 }
 
@@ -2139,7 +2141,7 @@ function frame(now) {
 /* ---------------------------------------------------------------- buttons */
 
 document.getElementById('btnNew').addEventListener('click', () => startGame(null));
-document.getElementById('btnContinue').addEventListener('click', () => {
+document.getElementById('btnContinue')?.addEventListener('click', () => {
   const save = readSave();
   if (save) startGame(save);
 });
