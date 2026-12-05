@@ -669,6 +669,9 @@ def create_app(
                 current.create_account("telegram", player_id, None, player_id, secrets.token_hex(12))
         except DatabaseUnavailable:
             return json_error(503, "Accounts are unreachable right now")
+        # a good payload clears the record of the last refused one, so /diag
+        # never shows a stale failure next to a working sign-in
+        app.state.last_init = None
         return issue_session(current, player_id)
 
     @app.post("/api/auth/telegram/widget")
@@ -727,6 +730,9 @@ def create_app(
                 current.create_account("telegram", player_id, None, player_id, secrets.token_hex(12))
         except DatabaseUnavailable:
             return json_error(503, "Accounts are unreachable right now")
+        # a good payload clears the record of the last refused one, so /diag
+        # never shows a stale failure next to a working sign-in
+        app.state.last_init = None
         return issue_session(current, player_id)
 
     @app.get("/api/auth/me")

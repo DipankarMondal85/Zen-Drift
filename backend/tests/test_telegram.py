@@ -100,3 +100,70 @@ def test_without_a_bot_token_verification_is_off():
 
 def test_the_player_id_comes_from_the_signed_user():
     assert player_id_from(make_init_data(base_fields(777)), TOKEN) == "tg:777"
+
+
+# --------------------------------------------------------------------------- #
+# Telegram now sends an Ed25519 `signature` alongside the HMAC `hash`. The HMAC
+# covers every other field, `signature` included — getting that wrong is what
+# made a real Mini App sign-in fail while the payload was perfectly good.
+# --------------------------------------------------------------------------- #
+
+def signed_with(fields: dict, *, include_signature: bool = True, raw: bool = False,
+                token: str = TOKEN) -> str:
+    """A payload signed the way Telegram does (or the way older clients did)."""
+    secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    signed = dict(fields)
+    if not include_signature:
+        signed.pop("signature", None)
+    check = "\n".join(f"{k}={signed[k]}" for k in sorted(signed))
+    digest = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    body = "&".join(f"{k}={v}" for k, v in fields.items())
+    return f"{body}&hash={digest}"
+
+
+def signature_fields(user_id: int = 42) -> dict:
+    fields = base_fields(user_id)
+    fields["signature"] = "6k9Qn3sV0hJ0m8Zb4Xy1cQe7rT2uW5pL8aD3fG6hJ9k="
+    return fields
+
+
+def test_a_payload_that_carries_a_signature_field_is_accepted():
+    payload = verify_init_data(signed_with(signature_fields()), TOKEN)
+    assert payload["user"]["id"] == 42
+    assert payload["signature"].startswith("6k9Qn")
+
+
+def test_a_payload_signed_without_counting_the_signature_still_works():
+    # what older clients did, and what this server used to assume
+    payload = verify_init_data(signed_with(signature_fields(), include_signature=False), TOKEN)
+    assert payload["user"]["id"] == 42
+
+
+def test_a_payload_whose_values_are_still_percent_encoded_is_accepted():
+    import urllib.parse
+
+    fields = signature_fields()
+    encoded = {k: urllib.parse.quote(v, safe="") for k, v in fields.items()}
+    secret = hmac.new(b"WebAppData", TOKEN.encode(), hashlib.sha256).digest()
+    check = "\n".join(f"{k}={encoded[k]}" for k in sorted(encoded))
+    digest = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
+    body = "&".join(f"{k}={v}" for k, v in encoded.items())
+    payload = verify_init_data(f"{body}&hash={digest}", TOKEN)
+    assert payload["user"]["id"] == 42
+
+
+def test_a_tampered_signature_field_is_refused():
+    good = signed_with(signature_fields())
+    forged = good.replace("6k9Qn3sV", "7k9Qn3sV")
+    with pytest.raises(InitDataError, match="signature"):
+        verify_init_data(forged, TOKEN)
+
+
+def test_the_check_string_leaves_out_only_the_hash():
+    from backend.telegram import check_strings
+
+    fields = signature_fields()
+    strings = check_strings("a=1&hash=x", fields)
+    assert strings[0] == "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
+    assert "hash=" not in strings[0]
+    assert "signature=" in strings[0]

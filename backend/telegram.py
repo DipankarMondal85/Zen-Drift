@@ -39,6 +39,34 @@ def sign(data_check_string: str, bot_token: str) -> str:
     ).hexdigest()
 
 
+def check_strings(init_data: str, fields: dict[str, str]) -> list[str]:
+    """Every data-check-string Telegram is known to have signed, strongest first.
+
+    `hash` is never part of it. The variants differ only in whether the values
+    are still percent-encoded and whether the Ed25519 `signature` is counted —
+    older clients sent neither. Each candidate is the same HMAC with the same
+    secret, so trying them all cannot admit a payload the bot did not sign.
+    """
+    without_signature = {k: v for k, v in fields.items() if k != "signature"}
+
+    def join(pairs: dict[str, str]) -> str:
+        return "\n".join(f"{k}={pairs[k]}" for k in sorted(pairs))
+
+    candidates = [join(fields), join(without_signature)]
+
+    raw: dict[str, str] = {}
+    for chunk in init_data.split("&"):
+        key, _, value = chunk.partition("=")
+        if key == "hash" or key in raw:
+            continue
+        raw[key] = value
+    raw_without_signature = {k: v for k, v in raw.items() if k != "signature"}
+    for candidate in (join(raw), join(raw_without_signature)):
+        if candidate not in candidates:
+            candidates.append(candidate)
+    return candidates
+
+
 def verify_init_data(
     init_data: str,
     bot_token: str,
@@ -67,24 +95,20 @@ def verify_init_data(
     if not received:
         raise InitDataError("no hash")
 
-    # `signature` (Ed25519, added later by Telegram) is not part of the HMAC.
-    fields.pop("signature", None)
-
-    data_check_string = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
-    expected = sign(data_check_string, bot_token)
-    if not hmac.compare_digest(expected, received):
-        # Some clients sign the payload with the values still percent-encoded.
-        # The check below is the same HMAC with the same token, so a match here
-        # proves the payload was signed by this bot just as firmly.
-        raw_pairs = []
-        for chunk in init_data.split("&"):
-            key, _, value = chunk.partition("=")
-            if key in ("hash", "signature"):
-                continue
-            raw_pairs.append((key, value))
-        raw_string = "\n".join(f"{k}={v}" for k, v in sorted(raw_pairs))
-        if not hmac.compare_digest(sign(raw_string, bot_token), received):
-            raise InitDataError("signature mismatch")
+    # Telegram signs every other field — `signature` included. (The Ed25519
+    # `signature` it now sends is checked over the same string minus itself; we
+    # verify the HMAC, so it stays in. Older clients send no signature at all,
+    # and the same rule still holds: everything except `hash`.)
+    #
+    # Two shapes of the same string have been seen in the wild: the decoded
+    # values, and the values still percent-encoded. Both are one HMAC with the
+    # bot token, so a match on either proves Telegram wrote this payload for
+    # this bot — and nothing else does.
+    if not any(
+        hmac.compare_digest(sign(candidate, bot_token), received)
+        for candidate in check_strings(init_data, fields)
+    ):
+        raise InitDataError("signature mismatch")
 
     try:
         auth_date = int(fields.get("auth_date", "0"))
