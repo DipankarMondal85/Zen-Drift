@@ -36,6 +36,12 @@
 <p align="center"><em>Three seconds of a run: the blade, the companion, and what the wilds send back.</em></p>
 
 <p align="center">
+  <img src="docs/startup.gif" alt="The ZenDrift startup screen: Riftline Studios, then ZenDrift, then loading" width="520" />
+</p>
+
+<p align="center"><em>What the game shows while it opens: the studio, the game, then the loading bar.</em></p>
+
+<p align="center">
   <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/india-patch.png" width="92" alt="Made in India — play ZenDrift" /></a>
 </p>
 
