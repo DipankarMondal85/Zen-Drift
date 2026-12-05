@@ -519,6 +519,7 @@ bindButton('btnHeal', 'heal');
 /* ---------------------------------------------------------------- screens */
 
 function showScreen(name) {
+  if (name !== 'title') stopLobbyWeather();
   // Moving buttons is a lobby job: a fight needs the thumbs, not a menu.
   el.btnLayout?.classList.toggle('hidden', name !== 'title');
   for (const [key, node] of Object.entries(el.screens)) {
@@ -690,6 +691,154 @@ function orientationWatch() {
 portraitQuery.addEventListener?.('change', orientationWatch);
 window.addEventListener('orientationchange', () => setTimeout(orientationWatch, 150));
 
+/* ------------------------------------------- lobby weather and clock --- */
+
+// The lobby follows the calendar: a season brings its event, its colours and
+// its weather. Winter is Ember Dawn - snow over a cold street.
+const SEASONS = [
+  { id: 'winter', name: 'Ember Dawn', months: [11, 0, 1], particle: 'snow',
+    tint: ['#122238', '#25344f', '#5d6a7d', '#39434f', '#1e232b'], glow: 'rgba(180, 210, 255, 0.22)' },
+  { id: 'spring', name: 'Green Rise', months: [2, 3, 4], particle: 'petal',
+    tint: ['#1d2b3a', '#33455c', '#7a7f6a', '#46523f', '#20261f'], glow: 'rgba(190, 240, 190, 0.22)' },
+  { id: 'summer', name: 'Long Sun', months: [5, 6, 7], particle: 'ember',
+    tint: ['#1b2b45', '#2f4a6b', '#8a7a5c', '#4a4436', '#221f1a'], glow: 'rgba(255, 200, 130, 0.30)' },
+  { id: 'autumn', name: 'Rust Fall', months: [8, 9, 10], particle: 'leaf',
+    tint: ['#201f33', '#3a3348', '#7d5c48', '#43352c', '#211a16'], glow: 'rgba(255, 160, 100, 0.26)' },
+];
+
+const DAY_PARTS = [
+  { until: 5,  name: 'night', dim: 0.55 },
+  { until: 8,  name: 'dawn',  dim: 0.25 },
+  { until: 16, name: 'day',   dim: 0.0 },
+  { until: 19, name: 'dusk',  dim: 0.2 },
+  { until: 22, name: 'evening', dim: 0.4 },
+  { until: 24, name: 'night', dim: 0.55 },
+];
+
+function seasonFor(date = new Date()) {
+  const month = date.getMonth();
+  return SEASONS.find((s) => s.months.includes(month)) || SEASONS[0];
+}
+
+function dayPartFor(date = new Date()) {
+  const hour = date.getHours() + date.getMinutes() / 60;
+  return DAY_PARTS.find((p) => hour < p.until) || DAY_PARTS[0];
+}
+
+/** Paints the sky with the season's colours, dimmed by the hour. */
+function applyLobbyMood() {
+  const street = document.querySelector('.lobby-street');
+  if (!street) return;
+  const season = seasonFor();
+  const part = dayPartFor();
+  const dim = part.dim;
+
+  const shade = (hex, amount) => {
+    const n = parseInt(hex.slice(1), 16);
+    const r = Math.round(((n >> 16) & 255) * (1 - amount));
+    const g = Math.round(((n >> 8) & 255) * (1 - amount));
+    const b = Math.round((n & 255) * (1 - amount));
+    return `rgb(${r}, ${g}, ${b})`;
+  };
+
+  season.tint.forEach((colour, i) => {
+    street.style.setProperty(`--sky-${i + 1}`, shade(colour, dim));
+  });
+  street.style.setProperty('--sky-glow', season.glow);
+
+  const seasonTab = document.querySelector('[data-lobby-tab="season"]');
+  if (seasonTab) seasonTab.textContent = season.name;
+
+  startLobbyWeather(season.particle);
+}
+
+/* ---- the weather itself: every flake is its own, so the fall looks uneven -- */
+let weatherFrame = 0;
+let flakes = [];
+let weatherKind = null;
+
+function startLobbyWeather(kind) {
+  const canvas = document.getElementById('lobbyWeather');
+  if (!canvas) return;
+  if (weatherKind === kind && weatherFrame) return;
+  weatherKind = kind;
+  cancelAnimationFrame(weatherFrame);
+
+  const ctx = canvas.getContext('2d');
+  const fit = () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  };
+  fit();
+
+  const count = kind === 'snow' ? 110 : 70;
+  flakes = Array.from({ length: count }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: 0.8 + Math.random() * 2.2,
+    vy: 12 + Math.random() * 26,
+    vx: -10 + Math.random() * 20,
+    wob: Math.random() * Math.PI * 2,
+    wobSpeed: 0.4 + Math.random() * 1.2,
+    alpha: 0.25 + Math.random() * 0.55,
+  }));
+
+  let last = performance.now();
+  const step = (now) => {
+    if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+      fit();
+    }
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    for (const f of flakes) {
+      f.wob += f.wobSpeed * dt;
+      f.x += (f.vx + Math.sin(f.wob) * 12) * dt;
+      f.y += f.vy * dt;
+
+      if (f.y > canvas.height + 6) {
+        f.y = -6;
+        f.x = Math.random() * canvas.width;
+      }
+      if (f.x < -6) f.x = canvas.width + 6;
+      if (f.x > canvas.width + 6) f.x = -6;
+
+      ctx.globalAlpha = f.alpha;
+      if (kind === 'snow') {
+        ctx.fillStyle = '#eaf4ff';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'petal') {
+        ctx.fillStyle = '#f7c8dc';
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y, f.r * 1.6, f.r * 0.9, f.wob, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (kind === 'leaf') {
+        ctx.fillStyle = '#e08a4a';
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y, f.r * 1.8, f.r, f.wob, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#ffc46b';
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+    weatherFrame = requestAnimationFrame(step);
+  };
+  weatherFrame = requestAnimationFrame(step);
+}
+
+function stopLobbyWeather() {
+  cancelAnimationFrame(weatherFrame);
+  weatherFrame = 0;
+  weatherKind = null;
+}
+
 /* ------------------------------------------------------- lobby figure --- */
 
 /**
@@ -856,6 +1005,7 @@ function paintLobby() {
   if (goldChip) goldChip.textContent = `🪙 ${gold}`;
   if (levelChip) levelChip.textContent = `LV ${level}`;
   drawLobbyFigure();
+  applyLobbyMood();
   const canRename = !profile || profile.canRename !== false;
   el.btnRename.disabled = !canRename;
   el.btnRename.textContent = canRename

@@ -1166,9 +1166,9 @@ kbd {
 }
 
 .lobby {
-  position: relative;
-  width: 100%;
-  height: 100%;
+  /* a fixed box, so the street and the weather canvas always have a size */
+  position: fixed;
+  inset: 0;
   overflow: hidden;
 }
 
@@ -1176,8 +1176,9 @@ kbd {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(60% 40% at 58% 30%, rgba(255, 190, 120, 0.30), transparent 70%),
-    linear-gradient(180deg, #16233a 0%, #2b3550 32%, #6d5f56 54%, #3a3a42 62%, #23232a 100%);
+    radial-gradient(60% 40% at 58% 30%, var(--sky-glow, rgba(255, 190, 120, 0.30)), transparent 70%),
+    linear-gradient(180deg, var(--sky-1, #16233a) 0%, var(--sky-2, #2b3550) 32%, var(--sky-3, #6d5f56) 54%, var(--sky-4, #3a3a42) 62%, var(--sky-5, #23232a) 100%);
+  transition: background 1.2s linear;
 }
 
 .lobby-street::before {
@@ -1225,26 +1226,14 @@ kbd {
 .lobby-lamp.left { left: 22%; }
 .lobby-lamp.right { right: 24%; }
 
-.lobby-car {
-  position: absolute;
-  left: 6%;
-  bottom: 22%;
-  width: 150px;
-  height: 52px;
-  border-radius: 12px 18px 8px 8px;
-  background: linear-gradient(180deg, #ffd75e, #e6a92f 60%, #b57f1c);
-  box-shadow: 0 12px 22px rgba(0, 0, 0, 0.45);
-}
-
-.lobby-car::before {
-  content: "";
-  position: absolute;
-  left: 22px;
-  top: -18px;
-  width: 78px;
-  height: 24px;
-  border-radius: 10px 14px 0 0;
-  background: linear-gradient(180deg, #262b35, #14181f);
+/* snow, rain or petals drift over the street, depending on the event */
+.lobby-weather {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .lobby-top {
@@ -1406,5 +1395,4 @@ kbd {
   .lobby-pets .pet-card { padding: 5px 8px; }
   .lobby-pets .pet-card b { font-size: 10.5px; }
   .lobby-pets .pet-card i { font-size: 9px; }
-  .lobby-car { display: none; }
 }
