@@ -1,12 +1,16 @@
 <p align="center">
-  <img src="docs/logo.png" width="132" alt="ZenDrift logo" />
+  <img src="docs/logo.png" width="64" alt="ZenDrift logo" />
 </p>
 
 <h1 align="center">ZenDrift</h1>
 
 <p align="center"><strong>An open-world action RPG that runs in a browser tab — and as a Telegram Mini App.</strong></p>
 
-<p align="center">Built on <strong>ZenCore</strong>, the game's own canvas engine.</p>
+<p align="center">
+  <img src="docs/brand/riftline.svg" width="15" alt="" /> <strong>Riftline Studios</strong>
+  &nbsp;·&nbsp;
+  <img src="docs/brand/zencore.svg" width="15" alt="" /> <strong>ZenCore</strong>
+</p>
 
 <p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-2.9.0-ff9a5c" />

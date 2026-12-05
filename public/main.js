@@ -9,7 +9,7 @@ import { createLive } from '/game/live.js';
 import { createLogin, isGuest, readSession } from '/login/login.js';
 
 const VERSION = 'v2.9.0';
-const ENGINE = 'ZenCore 1.0';
+const ENGINE = 'ZenCore';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
