@@ -3,7 +3,7 @@
 import backend.telegram_bot as bot
 
 
-def test_start_replies_with_a_play_button(monkeypatch):
+def test_start_replies_with_words_and_the_link(monkeypatch):
     sent = {}
 
     def fake_call(token, method, payload, timeout=6.0):
@@ -22,8 +22,10 @@ def test_start_replies_with_a_play_button(monkeypatch):
     assert result == {"ok": True, "handled": True, "reply": "welcome"}
     assert sent["method"] == "sendMessage"
     assert sent["payload"]["chat_id"] == 42
-    button = sent["payload"]["reply_markup"]["inline_keyboard"][0][0]
-    assert button["web_app"]["url"] == "https://example.test/"
+    text = sent["payload"]["text"]
+    assert "https://example.test/" in text          # the way in is written out
+    assert "no sign-up" in text
+    assert "reply_markup" not in sent["payload"]     # no button: words instead
 
 
 def test_help_is_answered(monkeypatch):

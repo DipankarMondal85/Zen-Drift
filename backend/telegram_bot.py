@@ -3,8 +3,9 @@
 Telegram sends every update to one webhook URL. This module answers the two
 things a player actually does in a chat: say hello, and ask how to play.
 
-The reply carries a web_app button, so the game opens inside Telegram rather
-than in a browser tab - that is the difference between a Mini App and a link.
+The reply is words, not a button. A Play button under a greeting looks like a
+dead end to someone who has just met the bot; a short letter that explains what
+the game is and where to open it does not.
 """
 
 from __future__ import annotations
@@ -19,16 +20,24 @@ log = logging.getLogger("zendrift.bot")
 API = "https://api.telegram.org/bot{token}/{method}"
 
 WELCOME = (
-    "ZenDrift is an open-world action RPG that runs in Telegram.\n\n"
-    "Tap Play to enter the wilds. No download, no sign-up - your Telegram "
-    "account is your account."
+    "Welcome to ZenDrift.\n\n"
+    "It is an open-world action RPG: seven regions, wildlife, a bag of gear, a "
+    "companion that fights beside you, and the Ember Warden waiting in the "
+    "north-east.\n\n"
+    "There is nothing to download and no sign-up - your Telegram account is "
+    "your account, and your hero is saved as you play.\n\n"
+    "Open the game here: {url}\n\n"
+    "Inside a run: Whistle calls your companion, Camp takes you home, and night "
+    "is when the wilds bite hardest - sleep it off if you need to.\n\n"
+    "Send /help any time."
 )
 
 HELP = (
     "What you can do here:\n"
-    "Play - open the game\n"
-    "Whistle in the game calls your companion\n"
-    "Camp takes you home, and night is when the wilds bite hardest"
+    "/start - how the game works and where to open it\n"
+    "/help - this message\n\n"
+    "In the game: Whistle calls your companion, Camp takes you home, and night "
+    "is when the wilds bite hardest."
 )
 
 
@@ -52,12 +61,6 @@ def _call(token: str, method: str, payload: dict, timeout: float = 6.0) -> bool:
         return False
 
 
-def _play_keyboard(game_url: str) -> dict:
-    return {
-        "inline_keyboard": [[{"text": "▶ Play ZenDrift", "web_app": {"url": game_url}}]]
-    }
-
-
 def handle_update(update: dict, token: str, game_url: str) -> dict:
     """Answer one update. Returns a small dict for the webhook's own reply."""
     message = update.get("message") or update.get("edited_message") or {}
@@ -71,8 +74,7 @@ def handle_update(update: dict, token: str, game_url: str) -> dict:
     if lowered.startswith("/start"):
         _call(token, "sendMessage", {
             "chat_id": chat,
-            "text": WELCOME,
-            "reply_markup": _play_keyboard(game_url),
+            "text": WELCOME.format(url=game_url),
         })
         return {"ok": True, "handled": True, "reply": "welcome"}
 
@@ -80,10 +82,9 @@ def handle_update(update: dict, token: str, game_url: str) -> dict:
         _call(token, "sendMessage", {"chat_id": chat, "text": HELP})
         return {"ok": True, "handled": True, "reply": "help"}
 
-    # anything else gets the door, not silence
+    # anything else gets the door in words, not silence
     _call(token, "sendMessage", {
         "chat_id": chat,
-        "text": "Tap Play to open the game.",
-        "reply_markup": _play_keyboard(game_url),
+        "text": f"ZenDrift is a free browser game: {game_url}\nSend /start for how it works.",
     })
     return {"ok": True, "handled": True, "reply": "nudge"}
