@@ -5,7 +5,7 @@
 // drive the same `step()` function, so what the tests prove is what the player
 // actually gets.
 
-import { HEALS, HEAL_ORDER, makePet, pickHeal } from './pet.js';
+import { HEALS, HEAL_ORDER, makePet, petById, pickHeal } from './pet.js';
 
 import {
   LOOT_TABLE,
@@ -88,7 +88,7 @@ export function xpForLevel(level) {
 
 /* --------------------------------------------------------------- creation */
 
-export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
+export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' } = {}) {
   const world = generateWorld(seed);
   const state = {
     seed,
@@ -115,7 +115,7 @@ export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
     nextId: 1,
   };
 
-  state.pet = makePet('fox', world.start.x - 34, world.start.y + 6);
+  state.pet = makePet(save?.petId || petId, world.start.x - 34, world.start.y + 6);
 
   state.wildlife = (world.wildlife || []).map((w) => ({
     ...w,
@@ -425,6 +425,7 @@ function updatePet(state, dt) {
     return;
   }
 
+  const def = petById(pet.id) || petById('fox');
   pet.cd = Math.max(0, pet.cd - dt);
 
   // Pick the closest monster near the hero; otherwise stay by the hero's side.
@@ -446,16 +447,16 @@ function updatePet(state, dt) {
   const dx = goal.x - pet.x;
   const dy = goal.y - pet.y;
   const dist = Math.hypot(dx, dy);
-  const speed = 168 * dt;
+  const speed = def.speed * dt;
 
   if (dist > 6) {
     moveCircle(state.world, pet, (dx / dist) * Math.min(speed, dist), (dy / dist) * Math.min(speed, dist));
     pet.facing = { x: dx / (dist || 1), y: dy / (dist || 1) };
   }
 
-  if (target && pet.cd <= 0 && Math.hypot(target.x - pet.x, target.y - pet.y) < 34) {
-    pet.cd = 1.1;
-    damageMonster(state, target, 7 + Math.random() * 2, pet.x, pet.y);
+  if (target && pet.cd <= 0 && Math.hypot(target.x - pet.x, target.y - pet.y) < def.reach) {
+    pet.cd = def.cooldown;
+    damageMonster(state, target, def.damage + Math.random() * 2, pet.x, pet.y);
   }
 
   // A companion in the middle of a fight gets hurt too.
@@ -468,7 +469,7 @@ function updatePet(state, dt) {
   }
   if (pet.hp <= 0) {
     pet.hp = 0;
-    pet.down = 20;
+    pet.down = def.reviveAfter;
     addEvent(state, 'pet', 'Your companion is down');
   }
 }
@@ -1045,6 +1046,7 @@ export function serialize(state) {
       inventory: (p.inventory || []).slice(),
       heals: { ...(p.heals || {}) },
       petHp: state.pet ? Math.round(state.pet.hp) : 0,
+      petId: state.pet ? state.pet.id : 'fox',
       equipped: { ...(p.equipped || {}) },
     },
     kills: state.kills,

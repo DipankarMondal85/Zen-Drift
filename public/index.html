@@ -105,6 +105,8 @@
       <button class="layout-btn" id="btnLayout" type="button">Move buttons</button>
       <button class="layout-btn done hidden" id="btnLayoutDone" type="button">Done</button>
       <button class="layout-btn reset hidden" id="btnLayoutReset" type="button">Reset</button>
+      <button class="layout-btn size hidden" id="btnSmaller" type="button">−</button>
+      <button class="layout-btn size hidden" id="btnBigger" type="button">+</button>
     </div>
 
     <!-- ------------------------------------------------------------ title -->
@@ -168,6 +170,17 @@
           </div>
         </div>
         <p class="status" id="renameStatus"></p>
+        <div class="field">
+          <span>Companion</span>
+          <div class="pets" id="petPick">
+            <button type="button" class="pet-card active" data-pet="fox">
+              <b>Ember Fox</b><i>quick · light</i>
+            </button>
+            <button type="button" class="pet-card" data-pet="pup">
+              <b>Stone Pup</b><i>slow · heavy</i>
+            </button>
+          </div>
+        </div>
         <div class="row">
           <button class="primary" id="btnNew" type="button">New game</button>
           <button class="ghost" id="btnContinue" type="button">Continue</button>
@@ -178,6 +191,14 @@
           <div><kbd>Q</kbd><span>Drink potion</span></div>
           <div><kbd>Esc</kbd><span>Pause</span></div>
         </div>
+        <section class="board" id="newsBoard">
+          <h2>What's new</h2>
+          <ul class="news">
+            <li><b>Whirl</b> and <b>Nova</b> — two abilities on keys 1 and 2.</li>
+            <li><b>Companions</b> — the fox darts, the pup holds the line.</li>
+            <li><b>Three heals</b> — one button, bandage to elixir.</li>
+          </ul>
+        </section>
         <section class="board">
           <h2>Hall of Legends</h2>
           <ol id="legends"><li class="empty">No one has felled the Warden yet</li></ol>
@@ -233,6 +254,14 @@
           <button class="primary" id="btnAgain" type="button">Wander again</button>
           <button class="ghost" id="btnTitle" type="button">Title screen</button>
         </div>
+        <section class="board" id="newsBoard">
+          <h2>What's new</h2>
+          <ul class="news">
+            <li><b>Whirl</b> and <b>Nova</b> — two abilities on keys 1 and 2.</li>
+            <li><b>Companions</b> — the fox darts, the pup holds the line.</li>
+            <li><b>Three heals</b> — one button, bandage to elixir.</li>
+          </ul>
+        </section>
         <section class="board">
           <h2>Hall of Legends</h2>
           <ol id="legends2"><li class="empty">Be the first</li></ol>

@@ -13,6 +13,7 @@ const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
 const NAME_KEY = 'zendrift_hero';
 const GENDER_KEY = 'zendrift_gender';
+const PET_KEY = 'zendrift_pet';
 const OLD_NAME_KEY = 'emberfall_hero';
 
 const canvas = document.getElementById('stage');
@@ -138,8 +139,12 @@ function controlScale() {
 const MIN_TAP = 56;   // anything smaller than this is hard to hit with a thumb
 const MIN_STICK = 96;
 
+const MIN_SCALE = 0.75;
+const MAX_SCALE = 1.6;
+
 function sizeOf(name) {
-  const scaled = Math.round(BASE_SIZE[name] * controlScale());
+  const scale = (layout && layout[name] && layout[name].s) || 1;
+  const scaled = Math.round(BASE_SIZE[name] * controlScale() * scale);
   const floor = name === 'stick' ? MIN_STICK : MIN_TAP;
   return Math.max(floor, scaled);
 }
@@ -210,10 +215,34 @@ function setEditing(on) {
   el.btnLayout.classList.toggle('hidden', on);
   el.btnLayoutDone.classList.toggle('hidden', !on);
   el.btnLayoutReset.classList.toggle('hidden', !on);
+  document.getElementById('btnSmaller')?.classList.toggle('hidden', !on);
+  document.getElementById('btnBigger')?.classList.toggle('hidden', !on);
+  selectControl(selectedControl);
   if (on) {
     clampLayout();
     applyLayout();
   }
+}
+
+let selectedControl = 'attack';
+
+function selectControl(name) {
+  selectedControl = name;
+  for (const [key, node] of Object.entries(CONTROLS)) {
+    node.classList.toggle('selected', editing && key === name);
+  }
+}
+
+function nudgeSize(delta) {
+  const name = selectedControl;
+  if (!layout[name]) return;
+  const current = layout[name].s || 1;
+  const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round((current + delta) * 100) / 100));
+  layout[name].s = next;
+  customLayout = true;
+  clampLayout();
+  applyLayout();
+  saveLayout();
 }
 
 function attachDrag(name, node) {
@@ -227,6 +256,7 @@ function attachDrag(name, node) {
     e.preventDefault();
     e.stopPropagation();
     dragging = true;
+    selectControl(name);
     pointerId = e.pointerId;
     node.setPointerCapture(e.pointerId);
     grabX = e.clientX - layout[name].x;
@@ -438,6 +468,32 @@ function showScreen(name) {
   if (name) el.hud.classList.add('hidden');
   else el.hud.classList.remove('hidden');
 }
+
+let petChoice = 'fox';
+try {
+  petChoice = localStorage.getItem(PET_KEY) === 'pup' ? 'pup' : 'fox';
+} catch {
+  /* private mode */
+}
+
+function paintPetChoice() {
+  document.querySelectorAll('#petPick .pet-card').forEach((card) => {
+    card.classList.toggle('active', card.dataset.pet === petChoice);
+  });
+}
+
+document.querySelectorAll('#petPick .pet-card').forEach((card) => {
+  card.addEventListener('click', () => {
+    petChoice = card.dataset.pet === 'pup' ? 'pup' : 'fox';
+    try {
+      localStorage.setItem(PET_KEY, petChoice);
+    } catch {
+      /* ignore */
+    }
+    paintPetChoice();
+  });
+});
+paintPetChoice();
 
 function heroName() {
   return (profile && profile.name) || 'Wanderer';
@@ -750,7 +806,7 @@ function startGame(save = null) {
   localStorage.setItem(NAME_KEY, heroName());
   const seed = save ? save.seed : (Date.now() % 900000) + 1013;
   const savedGender = save && save.player && save.player.gender;
-  game = createGame({ seed, save, gender: savedGender || heroGender() });
+  game = createGame({ seed, save, gender: savedGender || heroGender(), petId: petChoice });
   running = true;
   paused = false;
   victorySent = false;
@@ -849,6 +905,9 @@ for (const [control, id] of [['skill1', 'whirl'], ['skill2', 'nova']]) {
     pressed.skill = id;
   });
 }
+
+document.getElementById('btnSmaller')?.addEventListener('click', () => nudgeSize(-0.1));
+document.getElementById('btnBigger')?.addEventListener('click', () => nudgeSize(0.1));
 
 el.btnBag.addEventListener('click', () => (paused ? closeBag() : openBag()));
 el.btnBagClose.addEventListener('click', closeBag);

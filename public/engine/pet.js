@@ -1,8 +1,8 @@
-// ZenDrift — the companion and the heals.
+// ZenDrift — the companions and the heals.
 //
-// The pet is a small ally that follows the hero, bites whatever the hero is
-// fighting, and comes back when it is hurt. Heals are three separate items so
-// the player has a real choice: cheap and quick, steady, or the big one.
+// Two very different companions: a quick fox that darts in and out, and a heavy
+// pup that stands its ground. They do not share a silhouette or a colour, so a
+// glance at the screen tells you which one is with you.
 
 export const PETS = {
   fox: {
@@ -11,12 +11,27 @@ export const PETS = {
     hp: 45,
     damage: 7,
     speed: 168,
-    reach: 26,
+    reach: 34,
     cooldown: 1.1,
     reviveAfter: 20,
     colour: '#e07a3c',
-    belly: '#f6d3a8',
-    desc: 'Small, quick, and always first into a fight.',
+    trim: '#f6d3a8',
+    shape: 'fox',
+    desc: 'Quick and light. Bites often, cannot take a beating.',
+  },
+  pup: {
+    id: 'pup',
+    name: 'Stone Pup',
+    hp: 80,
+    damage: 13,
+    speed: 96,
+    reach: 40,
+    cooldown: 1.8,
+    reviveAfter: 26,
+    colour: '#6c7a8f',
+    trim: '#c8d3e2',
+    shape: 'pup',
+    desc: 'Slow and heavy. Bites hard, and stays standing.',
   },
 };
 
@@ -32,12 +47,16 @@ export function petById(id) {
   return PETS[id] || null;
 }
 
+export function petIds() {
+  return Object.keys(PETS);
+}
+
 /** A fresh pet for a new run. */
 export function makePet(id = 'fox', x = 0, y = 0) {
   const def = petById(id) || PETS.fox;
   return {
     id: def.id,
-    r: 8,
+    r: def.shape === 'pup' ? 10 : 8,
     x,
     y,
     hp: def.hp,

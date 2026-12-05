@@ -204,6 +204,63 @@ body {
   white-space: nowrap;
 }
 
+.pets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pet-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.pet-card b {
+  display: block;
+  font-size: 13px;
+}
+
+.pet-card i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.pet-card.active {
+  border-color: rgba(255, 214, 102, 0.75);
+  background: rgba(255, 214, 102, 0.1);
+}
+
+.news {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.news b {
+  color: var(--text);
+}
+
+.layout-btn.size {
+  min-width: 42px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.touch.editing .rbtn.selected,
+.touch.editing .stick.selected {
+  outline-color: rgba(255, 214, 102, 1);
+  outline-width: 3px;
+}
+
 .hero-card {
   display: flex;
   align-items: center;

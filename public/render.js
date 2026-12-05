@@ -326,51 +326,83 @@ export function createRenderer(canvas) {
     const y = pet.y - cam.y;
     if (x < -40 || y < -40 || x > W + 40 || y > H + 40) return;
 
-    if (pet.down > 0) {
-      ctx.globalAlpha = 0.35;
+    const fox = pet.id === 'fox';
+    const body = fox ? '#e07a3c' : '#6c7a8f';
+    const trim = fox ? '#f6d3a8' : '#c8d3e2';
+    const bob = Math.sin(now / (fox ? 220 : 320)) * (fox ? 1.2 : 0.8);
+
+    if (pet.down > 0) ctx.globalAlpha = 0.35;
+    drawShadow(x, y + 7, fox ? 9 : 12, 4, 0.28);
+
+    if (fox) {
+      // bushy tail
+      ctx.strokeStyle = body;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y + 2);
+      ctx.quadraticCurveTo(x - 17, y - 3, x - 13, y - 9);
+      ctx.stroke();
+      // slim body
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(x, y + bob, 9, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // head and pointed ears
+      const hx = x + (pet.facing.x >= 0 ? 7 : -7);
+      ctx.beginPath();
+      ctx.arc(hx, y - 4 + bob, 5.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(hx - 4, y - 8 + bob);
+      ctx.lineTo(hx - 5.5, y - 13 + bob);
+      ctx.lineTo(hx - 1, y - 9 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(hx + 4, y - 8 + bob);
+      ctx.lineTo(hx + 5.5, y - 13 + bob);
+      ctx.lineTo(hx + 1, y - 9 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = trim;
+      ctx.beginPath();
+      ctx.ellipse(hx + (pet.facing.x >= 0 ? 3 : -3), y - 2 + bob, 2.6, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // stubby tail
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.arc(x - 11, y - 1, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      // heavy body
+      ctx.beginPath();
+      ctx.ellipse(x, y + bob, 12, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // big square head with round ears
+      const hx = x + (pet.facing.x >= 0 ? 9 : -9);
+      ctx.beginPath();
+      ctx.arc(hx, y - 5 + bob, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(hx - 6, y - 11 + bob, 3.1, 0, Math.PI * 2);
+      ctx.arc(hx + 6, y - 11 + bob, 3.1, 0, Math.PI * 2);
+      ctx.fill();
+      // muzzle and a collar
+      ctx.fillStyle = trim;
+      ctx.beginPath();
+      ctx.ellipse(hx + (pet.facing.x >= 0 ? 4 : -4), y - 3 + bob, 3.6, 2.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c05a3a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + (pet.facing.x >= 0 ? 6 : -6), y - 1 + bob, 5.5, -0.6, 0.6);
+      ctx.stroke();
+      // legs
+      ctx.fillStyle = body;
+      ctx.fillRect(x - 7, y + 6, 3, 5);
+      ctx.fillRect(x + 4, y + 6, 3, 5);
     }
-
-    const bob = Math.sin(now / 220) * 1.2;
-    drawShadow(x, y + 7, 9, 4, 0.28);
-
-    // tail
-    ctx.strokeStyle = '#e07a3c';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x - 8, y + 2);
-    ctx.quadraticCurveTo(x - 16, y - 2, x - 13, y - 8);
-    ctx.stroke();
-
-    // body
-    ctx.fillStyle = '#e07a3c';
-    ctx.beginPath();
-    ctx.ellipse(x, y + bob, 9, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // head + ears
-    const hx = x + (pet.facing.x >= 0 ? 7 : -7);
-    ctx.beginPath();
-    ctx.arc(hx, y - 4 + bob, 5.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(hx - 4, y - 8 + bob);
-    ctx.lineTo(hx - 5.5, y - 13 + bob);
-    ctx.lineTo(hx - 1, y - 9 + bob);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(hx + 4, y - 8 + bob);
-    ctx.lineTo(hx + 5.5, y - 13 + bob);
-    ctx.lineTo(hx + 1, y - 9 + bob);
-    ctx.closePath();
-    ctx.fill();
-
-    // muzzle
-    ctx.fillStyle = '#f6d3a8';
-    ctx.beginPath();
-    ctx.ellipse(hx + (pet.facing.x >= 0 ? 3 : -3), y - 2 + bob, 2.6, 2, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     // a small health line above the head
     const pct = Math.max(0, pet.hp / pet.maxHp);
