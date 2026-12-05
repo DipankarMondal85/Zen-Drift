@@ -1,6 +1,6 @@
 // Engine tests for ZenDrift. Run with: npm test
 //
-// These drive the real rules in public/engine under Node — world generation,
+// These drive the real rules in public/game/engine under Node — world generation,
 // collision, combat, AI, levelling, the boss and save/load — with no browser
 // and no database.
 
@@ -19,10 +19,10 @@ import {
   findOpenSpot,
   REGIONS,
   SOLID_TILES,
-} from '../public/engine/world.js';
-import { ITEMS, itemById, weaponBonus, outfitBonus } from '../public/engine/items.js';
-import { ABILITIES, abilityReady, castSkill, useHeal } from '../public/engine/game.js';
-import { HEALS, pickHeal } from '../public/engine/pet.js';
+} from '../public/game/engine/world.js';
+import { ITEMS, itemById, weaponBonus, outfitBonus } from '../public/game/engine/items.js';
+import { ABILITIES, abilityReady, castSkill, useHeal } from '../public/game/engine/game.js';
+import { HEALS, pickHeal } from '../public/game/engine/pet.js';
 import {
   createGame,
   step,
@@ -33,7 +33,7 @@ import {
   MONSTERS,
   PLAYER,
   BOSS_LEVEL_GATE,
-} from '../public/engine/game.js';
+} from '../public/game/engine/game.js';
 
 const DT = 1 / 60;
 
