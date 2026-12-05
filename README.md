@@ -41,6 +41,8 @@
 
 <p align="center"><em>What the game shows while it opens: the studio, the game, then the loading bar.</em></p>
 
+<p align="center"><a href="docs/startup.mp4"><b>▶ Watch the startup as a video</b></a> (MP4, 5 s, 960×540)</p>
+
 <p align="center">
   <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/india-patch.png" width="92" alt="Made in India — play ZenDrift" /></a>
 </p>
