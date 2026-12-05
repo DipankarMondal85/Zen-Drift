@@ -206,6 +206,26 @@ class CachedStore:
     def rename_profile(self, player_id: str, hero_name: str) -> bool:
         return self.store.rename_profile(player_id, hero_name)
 
+    # Accounts and sessions go straight through: they must never be answered
+    # from a cache. (Forgetting these is what made registration return 500.)
+    def create_account(self, *args: Any, **kwargs: Any) -> bool:
+        return self.store.create_account(*args, **kwargs)
+
+    def account_by_identifier(self, identifier: str) -> dict | None:
+        return self.store.account_by_identifier(identifier)
+
+    def account_by_player(self, player_id: str) -> dict | None:
+        return self.store.account_by_player(player_id)
+
+    def create_session(self, *args: Any, **kwargs: Any) -> None:
+        return self.store.create_session(*args, **kwargs)
+
+    def session_player(self, token_hash: str) -> str | None:
+        return self.store.session_player(token_hash)
+
+    def delete_session(self, token_hash: str) -> None:
+        return self.store.delete_session(token_hash)
+
     def close(self) -> None:
         self.store.close()
 

@@ -1,11 +1,12 @@
 // Zen Drift — boot, input, camera, HUD and screen flow.
 
-import { createGame, step, serialize, revive, equipItemById } from '/engine/game.js';
-import { ITEMS, itemById } from '/engine/items.js';
-import { ABILITIES } from '/engine/game.js';
-import { createRenderer } from '/render.js';
-import { telegram } from '/telegram.js';
-import { createLive } from '/live.js';
+import { createGame, step, serialize, revive, equipItemById } from '/game/engine/game.js';
+import { ITEMS, itemById } from '/game/engine/items.js';
+import { ABILITIES } from '/game/engine/game.js';
+import { createRenderer } from '/game/render.js';
+import { telegram } from '/shared/telegram.js';
+import { createLive } from '/game/live.js';
+import { createLogin, isGuest, readSession } from '/login/login.js';
 
 const VERSION = 'v2.8.0';
 const BUILT = '2026-12-04';
@@ -69,6 +70,7 @@ const el = {
   summary: document.getElementById('summary'),
   victoryStatus: document.getElementById('victoryStatus'),
   screens: {
+    login: document.getElementById('screenLogin'),
     create: document.getElementById('screenCreate'),
     bag: document.getElementById('screenBag'),
     title: document.getElementById('screenTitle'),
@@ -534,11 +536,17 @@ function tgInitData() {
 }
 
 function authHeaders(extra = {}) {
+  const headers = { ...extra };
   const initData = tgInitData();
-  return initData ? { ...extra, 'x-telegram-init-data': initData } : extra;
+  if (initData) headers['x-telegram-init-data'] = initData;
+  const session = readSession();
+  if (session && session.token) headers.authorization = `Bearer ${session.token}`;
+  return headers;
 }
 
 function playerId() {
+  const session = readSession();
+  if (session && session.playerId) return session.playerId;
   const tg = telegram.user();
   if (tg && tg.id) return `tg:${tg.id}`;
   try {
@@ -681,7 +689,23 @@ function showLobby() {
   showScreen('title');
 }
 
+const login = createLogin({
+  root: el.screens.login,
+  statusEl: document.getElementById('loginStatus'),
+  onSignedIn: () => bootAccount(),
+});
+
 async function bootAccount() {
+  // Inside Telegram the signed payload is the identity, so there is no door.
+  // On the website, sign in first - or skip it and play locally.
+  const inTelegram = !!telegram.user();
+  const session = readSession();
+  if (!inTelegram && !session && !isGuest()) {
+    showScreen('login');
+    login.focus();
+    return;
+  }
+
   const remote = await fetchProfile();
   if (remote && remote.exists) {
     profile = remote;
@@ -915,6 +939,28 @@ for (const [control, id] of [['skill1', 'whirl'], ['skill2', 'nova']]) {
 
 document.getElementById('btnSmaller')?.addEventListener('click', () => nudgeSize(-0.1));
 document.getElementById('btnBigger')?.addEventListener('click', () => nudgeSize(0.1));
+
+const btnFullscreen = document.getElementById('btnFullscreen');
+function refreshFullscreenLabel() {
+  if (!btnFullscreen) return;
+  const on = !!document.fullscreenElement;
+  btnFullscreen.textContent = on ? 'Exit' : 'Full';
+  btnFullscreen.title = on ? 'Leave fullscreen' : 'Fullscreen';
+}
+btnFullscreen?.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    /* a browser that refuses fullscreen just keeps the window as it is */
+  }
+  refreshFullscreenLabel();
+  refreshLayout();
+});
+document.addEventListener('fullscreenchange', () => {
+  refreshFullscreenLabel();
+  refreshLayout();
+});
 
 el.btnBag.addEventListener('click', () => (paused ? closeBag() : openBag()));
 el.btnBagClose.addEventListener('click', closeBag);
