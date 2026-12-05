@@ -6,8 +6,10 @@
 
 <p align="center"><strong>An open-world action RPG that runs in a browser tab — and as a Telegram Mini App.</strong></p>
 
+<p align="center">Built on <strong>ZenCore</strong>, the game's own canvas engine.</p>
+
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-2.8.0-ff9a5c" />
+  <img alt="version" src="https://img.shields.io/badge/version-2.9.0-ff9a5c" />
   <img alt="licence" src="https://img.shields.io/badge/licence-MIT-6ee08a" />
   <img alt="python" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" />
   <img alt="go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" />

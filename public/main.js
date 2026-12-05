@@ -8,7 +8,8 @@ import { telegram } from '/shared/telegram.js';
 import { createLive } from '/game/live.js';
 import { createLogin, isGuest, readSession } from '/login/login.js';
 
-const VERSION = 'v2.8.0';
+const VERSION = 'v2.9.0';
+const ENGINE = 'ZenCore 1.0';
 const BUILT = '2026-12-04';
 const SAVE_KEY = 'zendrift_save_v1';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
@@ -839,6 +840,197 @@ function stopLobbyWeather() {
   weatherKind = null;
 }
 
+/* --------------------------------------------- the lobby sections popup --- */
+
+/** What the popup shows: the live run if there is one, else the saved hero. */
+function lobbyData() {
+  if (game && game.player) {
+    return {
+      gold: game.player.gold || 0,
+      level: game.player.level || 1,
+      kills: game.kills || 0,
+      inventory: game.player.inventory || [],
+      equipped: game.player.equipped || {},
+      live: true,
+    };
+  }
+  const save = readSave();
+  const player = (save && save.player) || {};
+  return {
+    gold: player.gold || 0,
+    level: player.level || 1,
+    kills: (save && save.kills) || 0,
+    inventory: player.inventory || [],
+    equipped: player.equipped || {},
+    live: false,
+  };
+}
+
+function equipFromLobby(id) {
+  const item = itemById(id);
+  if (!item) return;
+  const data = lobbyData();
+
+  if (data.live) {
+    const result = equipItemById(game, id);
+    if (result.ok) toast(result.message, 'chest');
+    writeSave();
+  } else {
+    const save = readSave();
+    if (!save) return;
+    save.player = save.player || {};
+    save.player.equipped = save.player.equipped || {};
+    save.player.equipped[item.slot] = id;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    toast(`${item.name} equipped`, 'chest');
+  }
+
+  paintLobby();
+  renderLobbyPanel('bag');
+}
+
+function renderLobbyPanel(kind) {
+  const body = document.getElementById('modalBody');
+  if (!body) return;
+  const data = lobbyData();
+  body.innerHTML = '';
+
+  const row = (html) => {
+    const div = document.createElement('div');
+    div.className = 'modal-row';
+    div.innerHTML = html;
+    return div;
+  };
+
+  if (kind === 'bag') {
+    const list = (title, slot) => {
+      const head = document.createElement('h3');
+      head.textContent = title;
+      body.append(head);
+      const ul = document.createElement('ul');
+      const ids = data.inventory.filter((id) => itemById(id) && itemById(id).slot === slot);
+      if (!ids.length) {
+        const li = document.createElement('li');
+        li.className = 'modal-row';
+        li.innerHTML = '<span>Nothing yet — chests and the store fill this.</span>';
+        ul.append(li);
+      }
+      for (const id of ids) {
+        const item = itemById(id);
+        const on = data.equipped[slot] === id;
+        const li = document.createElement('li');
+        li.className = 'modal-row';
+        li.innerHTML = `
+          <span class="bag-icon">${itemIcon(id)}</span>
+          <div class="grow"><b>${item.name}</b><span>${slot === 'weapon' ? '+' + (item.atk || 0) + ' attack' : '+' + (item.hp || 0) + ' max HP'} · ${item.desc || ''}</span></div>
+          <button class="ghost small" type="button" ${on ? 'disabled' : ''}>${on ? 'Equipped' : 'Equip'}</button>`;
+        li.querySelector('button').addEventListener('click', () => equipFromLobby(id));
+        ul.append(li);
+      }
+      body.append(ul);
+    };
+
+    list('Weapons', 'weapon');
+    list('Outfits', 'outfit');
+
+    const purse = document.createElement('h3');
+    purse.textContent = `Gold: ${data.gold} · Level ${data.level}`;
+    body.append(purse);
+    return;
+  }
+
+  if (kind === 'missions') {
+    const head = document.createElement('h3');
+    head.textContent = 'Three jobs, paid in gold';
+    body.append(head);
+
+    const ul = document.createElement('ul');
+    const jobs = [
+      { label: 'Slay 10 beasts', have: Math.min(10, data.kills), need: 10, pay: 60 },
+      { label: 'Reach level 5', have: Math.min(5, data.level), need: 5, pay: 90 },
+      { label: 'Open the bag and equip something', have: data.equipped.weapon ? 1 : 0, need: 1, pay: 30 },
+    ];
+    for (const job of jobs) {
+      const done = job.have >= job.need;
+      const li = document.createElement('li');
+      li.className = 'modal-row';
+      li.innerHTML = `
+        <div class="grow"><b>${job.label}</b><span>${job.have} / ${job.need}${done ? ' · done' : ''}</span></div>
+        <button class="ghost small" type="button" ${done ? '' : 'disabled'}>${done ? 'Claim ' + job.pay + ' 🪙' : job.pay + ' 🪙'}</button>`;
+      li.querySelector('button').addEventListener('click', () => {
+        if (!done) return;
+        if (game && game.player) {
+          game.player.gold += job.pay;
+          writeSave();
+        } else {
+          const save = readSave();
+          if (save && save.player) {
+            save.player.gold = (save.player.gold || 0) + job.pay;
+            localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+          }
+        }
+        toast(`+${job.pay} gold`, 'chest');
+        paintLobby();
+        renderLobbyPanel('missions');
+      });
+      ul.append(li);
+    }
+    body.append(ul);
+    return;
+  }
+
+  // season
+  const season = seasonFor();
+  const part = dayPartFor();
+  const head = document.createElement('h3');
+  head.textContent = season.name;
+  body.append(head);
+
+  const info = row(`
+    <div class="grow">
+      <b>${season.name} is running</b>
+      <span>Weather: ${season.particle} · right now it is ${part.name} · the street changes with the hour.</span>
+    </div>`);
+  body.append(info);
+
+  const list = document.createElement('ul');
+  for (const line of [
+    'Every season brings its own colours, weather and companion skin.',
+    'The theme never changes how hard the wilds are.',
+    'Next season starts when the calendar turns.',
+  ]) {
+    const li = document.createElement('li');
+    li.className = 'modal-row';
+    li.innerHTML = `<span>${line}</span>`;
+    list.append(li);
+  }
+  body.append(list);
+}
+
+function openLobbyPanel(kind) {
+  const modal = document.getElementById('lobbyModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  document.querySelectorAll('.modal-tab').forEach((t) => t.classList.toggle('on', t.dataset.panel === kind));
+  renderLobbyPanel(kind);
+}
+
+document.querySelectorAll('.modal-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.modal-tab').forEach((t) => t.classList.remove('on'));
+    tab.classList.add('on');
+    renderLobbyPanel(tab.dataset.panel);
+  });
+});
+
+document.getElementById('btnModalClose')?.addEventListener('click', () => {
+  document.getElementById('lobbyModal')?.classList.add('hidden');
+});
+
+document.getElementById('lobbyModal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'lobbyModal') e.target.classList.add('hidden');
+});
+
 /* ------------------------------------------------------- lobby figure --- */
 
 /**
@@ -1378,9 +1570,7 @@ for (const [control, id] of [['skill1', 'whirl'], ['skill2', 'nova']]) {
 document.querySelectorAll('[data-lobby-tab]').forEach((tab) => {
   tab.addEventListener('click', () => {
     const which = tab.dataset.lobbyTab;
-    if (which === 'bag') openBag();
-    else if (which === 'missions') document.getElementById('newsBoard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    else if (which === 'season') toast('The winter event opens in January', 'chest');
+    openLobbyPanel(which === 'bag' ? 'bag' : which === 'missions' ? 'missions' : 'season');
   });
 });
 

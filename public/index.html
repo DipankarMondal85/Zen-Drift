@@ -58,7 +58,7 @@
       }
     </script>
 
-    <link rel="stylesheet" href="/shared/style.css?v=2.8.0" />
+    <link rel="stylesheet" href="/shared/style.css?v=2.9.0" />
     <!-- Telegram Mini App SDK. Harmless when opened in a normal browser:
          the game falls back to the web build. -->
     <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -228,6 +228,20 @@
           </div>
         </div>
 
+        <div class="lobby-modal hidden" id="lobbyModal">
+          <div class="modal-card">
+            <div class="modal-head">
+              <div class="modal-tabs">
+                <button type="button" class="modal-tab on" data-panel="bag">Bag</button>
+                <button type="button" class="modal-tab" data-panel="missions">Missions</button>
+                <button type="button" class="modal-tab" data-panel="season">Season</button>
+              </div>
+              <button type="button" class="ghost small" id="btnModalClose">Close</button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+          </div>
+        </div>
+
         <div class="lobby-bottom">
           <button class="start" id="btnNew" type="button">START</button>
           <button class="ghost" id="btnContinue" type="button">Continue</button>
@@ -319,8 +333,8 @@
       </div>
     </section>
 
-    <p class="stamp">ZenDrift <span id="build">v2.8.0</span> · by Kiran Mondal</p>
+    <p class="stamp">ZenDrift <span id="build">v2.9.0</span> · <span id="engineName">ZenCore 1.0</span> · by Kiran Mondal</p>
 
-    <script type="module" src="/main.js?v=2.8.0"></script>
+    <script type="module" src="/main.js?v=2.9.0"></script>
   </body>
 </html>
