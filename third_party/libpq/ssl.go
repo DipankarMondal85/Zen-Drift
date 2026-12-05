@@ -84,8 +84,7 @@ func ssl(cfg Config, mode SSLMode) (func(net.Conn) (net.Conn, error), error) {
 		return nil, nil
 
 	case mode == SSLModeRequire || mode == SSLModePrefer:
-		// Skip TLS's own verification since it requires full verification.
-		tlsConf.InsecureSkipVerify = true
+		// Keep TLS verification enabled.
 
 		// From http://www.postgresql.org/docs/current/static/libpq-ssl.html:
 		//
