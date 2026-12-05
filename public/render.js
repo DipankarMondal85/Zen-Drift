@@ -319,6 +319,71 @@ export function createRenderer(canvas) {
 
   /* ------------------------------------------------------------ entities */
 
+  function drawPet(state, cam, now) {
+    const pet = state.pet;
+    if (!pet) return;
+    const x = pet.x - cam.x;
+    const y = pet.y - cam.y;
+    if (x < -40 || y < -40 || x > W + 40 || y > H + 40) return;
+
+    if (pet.down > 0) {
+      ctx.globalAlpha = 0.35;
+    }
+
+    const bob = Math.sin(now / 220) * 1.2;
+    drawShadow(x, y + 7, 9, 4, 0.28);
+
+    // tail
+    ctx.strokeStyle = '#e07a3c';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y + 2);
+    ctx.quadraticCurveTo(x - 16, y - 2, x - 13, y - 8);
+    ctx.stroke();
+
+    // body
+    ctx.fillStyle = '#e07a3c';
+    ctx.beginPath();
+    ctx.ellipse(x, y + bob, 9, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // head + ears
+    const hx = x + (pet.facing.x >= 0 ? 7 : -7);
+    ctx.beginPath();
+    ctx.arc(hx, y - 4 + bob, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(hx - 4, y - 8 + bob);
+    ctx.lineTo(hx - 5.5, y - 13 + bob);
+    ctx.lineTo(hx - 1, y - 9 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(hx + 4, y - 8 + bob);
+    ctx.lineTo(hx + 5.5, y - 13 + bob);
+    ctx.lineTo(hx + 1, y - 9 + bob);
+    ctx.closePath();
+    ctx.fill();
+
+    // muzzle
+    ctx.fillStyle = '#f6d3a8';
+    ctx.beginPath();
+    ctx.ellipse(hx + (pet.facing.x >= 0 ? 3 : -3), y - 2 + bob, 2.6, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // a small health line above the head
+    const pct = Math.max(0, pet.hp / pet.maxHp);
+    if (pct < 1) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.75)';
+      ctx.fillRect(x - 11, y - 20, 22, 3);
+      ctx.fillStyle = pct > 0.4 ? '#6ee08a' : '#ff9a6b';
+      ctx.fillRect(x - 11, y - 20, 22 * pct, 3);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawWildlife(state, cam, now) {
     for (const w of state.wildlife || []) {
       const x = w.x - cam.x;
@@ -849,6 +914,7 @@ export function createRenderer(canvas) {
     const actors = [...state.monsters.filter((m) => !m.dead), { kind: 'player', y: state.player.y }];
     actors.sort((a, b) => a.y - b.y);
     drawWildlife(state, cam, now);
+    drawPet(state, cam, now);
 
     for (const actor of actors) {
       if (actor.kind === 'player') drawPlayer(state, cam, now);

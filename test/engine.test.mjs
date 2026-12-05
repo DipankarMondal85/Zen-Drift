@@ -21,7 +21,8 @@ import {
   SOLID_TILES,
 } from '../public/engine/world.js';
 import { ITEMS, itemById, weaponBonus, outfitBonus } from '../public/engine/items.js';
-import { ABILITIES, abilityReady, castSkill } from '../public/engine/game.js';
+import { ABILITIES, abilityReady, castSkill, useHeal } from '../public/engine/game.js';
+import { HEALS, pickHeal } from '../public/engine/pet.js';
 import {
   createGame,
   step,
@@ -137,6 +138,7 @@ test('a walker stops at a solid tile instead of passing through', () => {
 
 test('an attack hits a monster in front and misses one behind', () => {
   const state = createGame({ seed: 11 });
+  state.pet = null; // this test is about the hero's own swing arc
   const p = state.player;
 
   const front = placeMonster(state, 'slime', p.x + 40, p.y);
@@ -686,4 +688,75 @@ test('nova waits for level 5', () => {
   state.player.level = 5;
   assert.equal(abilityReady(state, 'nova').ok, true);
   assert.ok(ABILITIES.nova.cooldown > ABILITIES.whirl.cooldown, 'the stronger one recharges slower');
+});
+
+
+/* ------------------------------------------------------- companion + heals */
+
+test('a companion walks with the hero', () => {
+  const state = createGame({ seed: 21 });
+  const pet = state.pet;
+  assert.ok(pet, 'a pet exists');
+  assert.equal(pet.hp, pet.maxHp);
+
+  const before = { x: pet.x, y: pet.y };
+  state.player.x += 220;
+  for (let i = 0; i < 150; i++) step(state, DT, {});
+  const moved = Math.hypot(pet.x - before.x, pet.y - before.y);
+  assert.ok(moved > 100, `the pet should follow (moved ${moved.toFixed(0)}px)`);
+  assert.ok(Math.hypot(pet.x - state.player.x, pet.y - state.player.y) < 90, 'and stay close');
+});
+
+test('the companion bites what the hero is fighting', () => {
+  const state = createGame({ seed: 21 });
+  const m = state.monsters[0];
+  m.x = state.player.x + 46;
+  m.y = state.player.y;
+  m.hp = 300;
+  m.maxHp = 300;
+  m.invuln = 0;
+  const before = m.hp;
+  for (let i = 0; i < 180; i++) step(state, DT, {});
+  assert.ok(m.hp < before, 'the monster lost health to the pet');
+});
+
+test('heals heal, are spent, and then recharge', () => {
+  const state = createGame({ seed: 21 });
+  const p = state.player;
+  p.hp = 20;
+  const bag = { ...p.heals };
+
+  const first = useHeal(state);
+  assert.equal(first.ok, true);
+  assert.ok(p.hp > 20, 'the hero was healed');
+  assert.equal(p.heals[first.id], bag[first.id] - 1, 'one was spent');
+
+  // the same item is now on cooldown, so the next press uses the next one
+  const second = useHeal(state);
+  assert.equal(second.ok, true);
+  assert.notEqual(second.id, first.id, 'a different heal was chosen');
+
+  p.hp = p.maxHp;
+  state.pet.hp = state.pet.maxHp;
+  assert.equal(pickHeal(state), null, 'nothing to heal, nothing offered');
+  assert.equal(useHeal(state).ok, false);
+});
+
+test('an empty bag cannot heal', () => {
+  const state = createGame({ seed: 21 });
+  state.player.heals = { bandage: 0, potion: 0, elixir: 0 };
+  state.player.hp = 10;
+  assert.equal(useHeal(state).ok, false);
+  assert.equal(state.player.hp, 10);
+});
+
+test('the companion can be healed when the hero is whole', () => {
+  const state = createGame({ seed: 21 });
+  const p = state.player;
+  p.hp = p.maxHp;
+  state.pet.hp = 10;
+  const result = useHeal(state);
+  assert.equal(result.ok, true);
+  assert.ok(state.pet.hp > 10, 'the pet took the heal');
+  assert.ok(HEALS[result.id].heal >= 18);
 });

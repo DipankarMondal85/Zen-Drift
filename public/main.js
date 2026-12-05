@@ -39,7 +39,7 @@ const el = {
   knob: document.getElementById('knob'),
   btnAttack: document.getElementById('btnAttack'),
   btnDodge: document.getElementById('btnDodge'),
-  btnPotion: document.getElementById('btnPotion'),
+  btnHeal: document.getElementById('btnHeal'),
   btnLayout: document.getElementById('btnLayout'),
   btnLayoutDone: document.getElementById('btnLayoutDone'),
   btnLayoutReset: document.getElementById('btnLayoutReset'),
@@ -97,7 +97,7 @@ let live = null;
 
 const camera = { x: 0, y: 0 };
 const keys = new Set();
-const pressed = { attack: false, dodge: false, interact: false, potion: false };
+const pressed = { attack: false, dodge: false, interact: false, heal: false, skill: null };
 const stick = { x: 0, y: 0, active: false, id: null };
 
 /* ------------------------------------------------------- touch layout ---
@@ -106,12 +106,12 @@ const stick = { x: 0, y: 0, active: false, id: null };
    localStorage, so a phone keeps its own arrangement. */
 
 const LAYOUT_KEY = 'zendrift_layout_v1';
-const BASE_SIZE = { stick: 140, attack: 96, dodge: 68, potion: 68, skill1: 64, skill2: 64 };
+const BASE_SIZE = { stick: 140, attack: 96, dodge: 68, heal: 68, skill1: 64, skill2: 64 };
 const CONTROLS = {
   stick: el.stick,
   attack: el.btnAttack,
   dodge: el.btnDodge,
-  potion: el.btnPotion,
+  heal: el.btnHeal,
   skill1: document.getElementById('btnSkill1'),
   skill2: document.getElementById('btnSkill2'),
 };
@@ -150,14 +150,14 @@ function defaultLayout() {
   const a = sizeOf('attack');
   const s = sizeOf('stick');
   const d = sizeOf('dodge');
-  const p = sizeOf('potion');
+  const p = sizeOf('heal');
   const gap = 10;
   const k = sizeOf('skill1');
   return {
     stick: { x: m + 4, y: H - m - s },
     attack: { x: W - m - a, y: H - m - a },
     dodge: { x: W - m - a - gap - d, y: H - m - d },
-    potion: { x: W - m - p, y: H - m - a - gap - p },
+    heal: { x: W - m - p, y: H - m - a - gap - p },
     skill1: { x: W - m - a - gap - k, y: H - m - a - gap - k },
     skill2: { x: W - m - a - gap - 2 * k - gap, y: H - m - a - gap - k },
   };
@@ -319,7 +319,7 @@ window.addEventListener('keydown', (e) => {
       break;
     case 'q':
     case 'Q':
-      pressed.potion = true;
+      pressed.heal = true;
       break;
     case '1':
       pressed.skill = 'whirl';
@@ -427,7 +427,7 @@ function bindButton(id, action) {
 
 bindButton('btnAttack', 'attack');
 bindButton('btnDodge', 'dodge');
-bindButton('btnPotion', 'potion');
+bindButton('btnHeal', 'heal');
 
 /* ---------------------------------------------------------------- screens */
 
@@ -756,7 +756,7 @@ function startGame(save = null) {
   victorySent = false;
   saveTimer = 0;
   keys.clear();
-  Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false, skill: null });
+  Object.assign(pressed, { attack: false, dodge: false, interact: false, heal: false, skill: null });
   Object.assign(stick, { x: 0, y: 0, active: false });
   camera.x = game.player.x - renderer.size.W / 2;
   camera.y = game.player.y - renderer.size.H / 2;
@@ -1008,6 +1008,29 @@ function refreshTitle() {
 /* --------------------------------------------------------------- HUD/flow */
 
 /* Abilities: greyed until the level, then a countdown while they recharge. */
+function healSummary(p) {
+  const bag = p.heals || {};
+  return `${(bag.bandage || 0) + (bag.potion || 0) + (bag.elixir || 0)}`;
+}
+
+function updateHealButton() {
+  if (!game || !game.player || !el.btnHeal) return;
+  const p = game.player;
+  const bag = p.heals || {};
+  const cds = p.healCd || {};
+  const order = ['bandage', 'potion', 'elixir'];
+  const ready = order.find((id) => (bag[id] || 0) > 0 && (cds[id] || 0) <= 0);
+  const hurt = p.hp < p.maxHp || (game.pet && game.pet.down <= 0 && game.pet.hp < game.pet.maxHp);
+  const label = el.btnHeal.querySelector('.label') || el.btnHeal;
+  if (!ready) {
+    const left = order.reduce((n, id) => n + (bag[id] || 0), 0);
+    label.textContent = left ? 'Wait' : 'None';
+  } else {
+    label.textContent = ready === 'bandage' ? 'Bandage' : ready === 'potion' ? 'Potion' : 'Elixir';
+  }
+  el.btnHeal.classList.toggle('blocked', !hurt || !ready);
+}
+
 function updateSkillButtons() {
   if (!game || !game.player) return;
   const pairs = [['skill1', 'whirl'], ['skill2', 'nova']];
@@ -1040,7 +1063,7 @@ function updateHud() {
   el.lvl.textContent = String(p.level);
   el.region.textContent = game.regionName;
   el.gold.textContent = String(p.gold);
-  el.potions.textContent = String(p.potions);
+  el.potions.textContent = healSummary(p);
   el.kills.textContent = String(game.kills);
 
   const boss = game.monsters.find((m) => m.type === 'warden' && !m.dead);
@@ -1116,10 +1139,10 @@ function frame(now) {
       attack: pressed.attack,
       dodge: pressed.dodge,
       interact: pressed.interact,
-      potion: pressed.potion,
+      heal: pressed.heal,
       skill: pressed.skill,
     });
-    Object.assign(pressed, { attack: false, dodge: false, interact: false, potion: false, skill: null });
+    Object.assign(pressed, { attack: false, dodge: false, interact: false, heal: false, skill: null });
 
     drainEvents();
     handlePhase();
@@ -1146,6 +1169,7 @@ function frame(now) {
     if (running) {
       updateHud();
       updateSkillButtons();
+      updateHealButton();
     }
   }
 

@@ -5,6 +5,8 @@
 // drive the same `step()` function, so what the tests prove is what the player
 // actually gets.
 
+import { HEALS, HEAL_ORDER, makePet, pickHeal } from './pet.js';
+
 import {
   LOOT_TABLE,
   MONSTER_DROPS,
@@ -113,6 +115,8 @@ export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
     nextId: 1,
   };
 
+  state.pet = makePet('fox', world.start.x - 34, world.start.y + 6);
+
   state.wildlife = (world.wildlife || []).map((w) => ({
     ...w,
     r: 8,
@@ -136,6 +140,8 @@ export function createGame({ seed = 1, save = null, gender = 'm' } = {}) {
     atk: PLAYER.atk,
     gold: 0,
     potions: 1,
+    heals: { bandage: 3, potion: 2, elixir: 1 },
+    healCd: { bandage: 0, potion: 0, elixir: 0 },
     facing: { x: 0, y: 1 },
     attackAngle: Math.PI / 2,
     atkTimer: 0,
@@ -369,6 +375,102 @@ export function castSkill(state, id) {
   });
   addEvent(state, 'skill', `${ability.name} — ${hits} hit${hits === 1 ? '' : 's'}`);
   return { ok: true, hits };
+}
+
+/**
+ * Use the best heal that is ready. The hero is healed first; if the hero is
+ * whole, the companion gets it instead.
+ */
+export function useHeal(state) {
+  const p = state.player;
+  const id = pickHeal(state);
+  if (!id) {
+    if ((p.heals?.potion || 0) + (p.heals?.bandage || 0) + (p.heals?.elixir || 0) === 0) {
+      addEvent(state, 'info', 'No heals left');
+      return { ok: false, reason: 'empty' };
+    }
+    return { ok: false, reason: 'cooldown' };
+  }
+  const heal = HEALS[id];
+  p.heals[id] -= 1;
+  p.healCd[id] = heal.cooldown;
+
+  const pet = state.pet;
+  if (p.hp < p.maxHp) {
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + heal.heal);
+    addFloat(state, p.x, p.y - 30, `+${Math.round(p.hp - before)}`, '#8dffb0', 14);
+  } else if (pet && pet.down <= 0) {
+    pet.hp = Math.min(pet.maxHp, pet.hp + heal.heal);
+    addFloat(state, pet.x, pet.y - 22, `+${heal.heal}`, '#8dffb0', 13);
+  }
+  addEvent(state, 'heal', `${heal.name} used`);
+  return { ok: true, id };
+}
+
+/** Follow, bite, come back, revive. */
+function updatePet(state, dt) {
+  const pet = state.pet;
+  if (!pet) return;
+  const p = state.player;
+
+  if (pet.down > 0) {
+    pet.down -= dt;
+    if (pet.down <= 0) {
+      pet.hp = Math.round(pet.maxHp * 0.5);
+      pet.x = p.x - 26;
+      pet.y = p.y + 8;
+      addEvent(state, 'pet', 'Your companion is back on its feet');
+    }
+    return;
+  }
+
+  pet.cd = Math.max(0, pet.cd - dt);
+
+  // Pick the closest monster near the hero; otherwise stay by the hero's side.
+  let target = null;
+  let best = 210;
+  for (const m of state.monsters) {
+    if (m.dead) continue;
+    const d = Math.hypot(m.x - p.x, m.y - p.y);
+    if (d < best) {
+      best = d;
+      target = m;
+    }
+  }
+
+  const goal = target
+    ? { x: target.x - Math.sign(target.x - pet.x) * 20, y: target.y }
+    : { x: p.x - 30 * Math.sign(p.facing.x || 1), y: p.y + 8 };
+
+  const dx = goal.x - pet.x;
+  const dy = goal.y - pet.y;
+  const dist = Math.hypot(dx, dy);
+  const speed = 168 * dt;
+
+  if (dist > 6) {
+    moveCircle(state.world, pet, (dx / dist) * Math.min(speed, dist), (dy / dist) * Math.min(speed, dist));
+    pet.facing = { x: dx / (dist || 1), y: dy / (dist || 1) };
+  }
+
+  if (target && pet.cd <= 0 && Math.hypot(target.x - pet.x, target.y - pet.y) < 34) {
+    pet.cd = 1.1;
+    damageMonster(state, target, 7 + Math.random() * 2, pet.x, pet.y);
+  }
+
+  // A companion in the middle of a fight gets hurt too.
+  for (const m of state.monsters) {
+    if (m.dead) continue;
+    if (Math.hypot(m.x - pet.x, m.y - pet.y) < m.r + 16) {
+      pet.hp -= 6 * dt;
+      break;
+    }
+  }
+  if (pet.hp <= 0) {
+    pet.hp = 0;
+    pet.down = 20;
+    addEvent(state, 'pet', 'Your companion is down');
+  }
 }
 
 function playerDodge(state, mx, my) {
@@ -782,6 +884,7 @@ export function step(state, dt, input = {}) {
   state.floats = state.floats.filter((f) => f.t < f.life);
 
   updateWildlife(state, dt);
+  updatePet(state, dt);
 
   if (state.phase !== 'playing') return state;
 
@@ -797,6 +900,12 @@ export function step(state, dt, input = {}) {
       p.skillCd[key] = Math.max(0, p.skillCd[key] - dt);
     }
   }
+  if (p.healCd) {
+    for (const key of Object.keys(p.healCd)) {
+      p.healCd[key] = Math.max(0, p.healCd[key] - dt);
+    }
+  }
+  if (input.heal) useHeal(state);
   if (input.skill) castSkill(state, input.skill);
   p.hurtFlash = Math.max(0, p.hurtFlash - dt);
 
@@ -934,6 +1043,8 @@ export function serialize(state) {
       gold: p.gold,
       potions: p.potions,
       inventory: (p.inventory || []).slice(),
+      heals: { ...(p.heals || {}) },
+      petHp: state.pet ? Math.round(state.pet.hp) : 0,
       equipped: { ...(p.equipped || {}) },
     },
     kills: state.kills,
@@ -957,6 +1068,14 @@ export function applySave(state, save) {
   p.xp = saved.xp ?? 0;
   p.xpNext = saved.xpNext ?? xpForLevel(p.level);
   p.atk = saved.atk ?? p.atk;
+  if (saved.heals && typeof saved.heals === 'object') {
+    p.heals = {
+      bandage: Math.max(0, Math.min(9, Number(saved.heals.bandage) || 0)),
+      potion: Math.max(0, Math.min(9, Number(saved.heals.potion) || 0)),
+      elixir: Math.max(0, Math.min(9, Number(saved.heals.elixir) || 0)),
+    };
+  }
+  if (state.pet && saved.petHp > 0) state.pet.hp = Math.min(state.pet.maxHp, saved.petHp);
   if (Array.isArray(saved.inventory)) {
     p.inventory = saved.inventory.filter((id) => itemById(id));
     if (!p.inventory.length) p.inventory = [STARTER.weapon, STARTER.outfit];
