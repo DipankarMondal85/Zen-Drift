@@ -1212,6 +1212,8 @@ function bagRow(id) {
     if (result.ok) {
       toast(result.message, 'chest');
       renderBag();
+  renderStore();
+  renderMissions();
       updateHud();
       writeSave();
     } else {
@@ -1244,11 +1246,88 @@ function renderBag() {
   fill(el.bagListOutfits, 'outfit');
 }
 
+/** Everything for sale, with what it actually does. */
+function renderStore() {
+  const list = document.getElementById('bagStore');
+  if (!list || !game) return;
+  const owned = new Set((game.player.inventory || []).concat([game.player.equipped?.weapon, game.player.equipped?.outfit]).filter(Boolean));
+  const forSale = Object.values(ITEMS).filter((item) => item.price > 0 && !owned.has(item.id));
+
+  list.innerHTML = '';
+  if (!forSale.length) {
+    list.innerHTML = '<li class="empty">You own everything in the store</li>';
+    return;
+  }
+
+  for (const item of forSale) {
+    const li = document.createElement('li');
+    const can = game.player.gold >= item.price;
+    li.className = 'bag-row';
+    li.innerHTML = `
+      <div class="bag-meta">
+        <b>${item.name}</b>
+        <span>${item.desc || ''}</span>
+      </div>
+      <button class="ghost small" type="button" ${can ? '' : 'disabled'}>${item.price} 🪙</button>`;
+    li.querySelector('button').addEventListener('click', () => {
+      if (game.player.gold < item.price) return;
+      game.player.gold -= item.price;
+      grantItem(game, item.id);
+      toast(`${item.name} bought`, 'chest');
+      saveSoon();
+      paintLobby();
+      openBag();
+    });
+    list.appendChild(li);
+  }
+}
+
+/** Three small jobs, and what they pay. */
+function renderMissions() {
+  const list = document.getElementById('bagMissions');
+  if (!list || !game) return;
+  const opened = game.world ? game.world.chests.filter((c) => c.opened).length : 0;
+  const jobs = [
+    { label: 'Slay 10 beasts', have: Math.min(10, game.kills || 0), need: 10, pay: 60 },
+    { label: 'Open 3 chests', have: Math.min(3, opened), need: 3, pay: 45 },
+    { label: 'Reach level 5', have: Math.min(5, game.player.level || 1), need: 5, pay: 90 },
+  ];
+
+  list.innerHTML = '';
+  for (const job of jobs) {
+    const done = job.have >= job.need;
+    const li = document.createElement('li');
+    li.className = 'bag-row';
+    li.innerHTML = `
+      <div class="bag-meta">
+        <b>${job.label}</b>
+        <span>${job.have} / ${job.need}${done ? ' · done' : ''}</span>
+      </div>
+      <button class="ghost small" type="button" ${done ? '' : 'disabled'}>${done ? 'Claim ' + job.pay + ' 🪙' : job.pay + ' 🪙'}</button>`;
+    li.querySelector('button').addEventListener('click', () => {
+      if (!done) return;
+      game.player.gold += job.pay;
+      game.player.claimed = game.player.claimed || {};
+      game.player.claimed[job.label] = true;
+      toast(`+${job.pay} gold`, 'chest');
+      saveSoon();
+      paintLobby();
+      openBag();
+    });
+    list.appendChild(li);
+  }
+}
+
 function openBag() {
-  if (!running || !game) return;
+  if (!running || !game) {
+    toast('Start a run to open the bag', 'chest');
+    return;
+  }
   paused = true;
   writeSave();
   renderBag();
+  renderStore();
+  renderMissions();
   showScreen('bag');
 }
 

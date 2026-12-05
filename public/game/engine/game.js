@@ -12,6 +12,7 @@ import {
   MONSTER_DROPS,
   STARTER,
   equip as equipItem,
+  equippedItem,
   grantItem,
   itemById,
   weaponBonus,
@@ -317,10 +318,42 @@ function damagePlayer(state, amount, fromX, fromY) {
 function playerAttack(state) {
   const p = state.player;
   if (p.atkCd > 0) return;
+
+  const weapon = equippedItem(state, 'weapon');
+  const angle = Math.atan2(p.facing.y, p.facing.x);
+
+  // A gun fires bullets; a blade swings an arc.
+  if (weapon && weapon.kind === 'gun') {
+    p.atkCd = weapon.cd || PLAYER.attackCooldown;
+    p.atkTimer = 0.08;
+    p.swingId += 1;
+    p.attackAngle = angle;
+
+    const pellets = weapon.pellets || 1;
+    for (let i = 0; i < pellets; i += 1) {
+      const spread = (Math.random() - 0.5) * (weapon.spread || 0.03) * 2;
+      const a = angle + spread;
+      state.projectiles.push({
+        x: p.x + Math.cos(a) * 12,
+        y: p.y + Math.sin(a) * 12,
+        vx: Math.cos(a) * (weapon.speed || 520),
+        vy: Math.sin(a) * (weapon.speed || 520),
+        r: 4,
+        dmg: p.atk + (weapon.atk || 0) + Math.random() * 2,
+        life: 1.1,
+        kind: 'bullet',
+        friendly: true,
+        pierce: weapon.pierce || 0,
+        hit: [],
+      });
+    }
+    return;
+  }
+
   p.atkCd = PLAYER.attackCooldown;
   p.atkTimer = PLAYER.attackActive;
   p.swingId += 1;
-  p.attackAngle = Math.atan2(p.facing.y, p.facing.x);
+  p.attackAngle = angle;
 
   for (const monster of state.monsters) {
     if (monster.dead) continue;
@@ -985,7 +1018,18 @@ export function step(state, dt, input = {}) {
     shot.y += shot.vy * dt;
     shot.life -= dt;
     if (circleBlocked(world, shot.x, shot.y, shot.r)) shot.life = 0;
-    if (shot.life > 0 && Math.hypot(shot.x - p.x, shot.y - p.y) < shot.r + p.r) {
+
+    if (shot.friendly) {
+      for (const monster of state.monsters) {
+        if (monster.dead || shot.hit.includes(monster.id)) continue;
+        if (Math.hypot(shot.x - monster.x, shot.y - monster.y) > shot.r + monster.r) continue;
+        damageMonster(state, monster, shot.dmg, shot.x, shot.y);
+        shot.hit.push(monster.id);
+        if (shot.pierce > 0) shot.pierce -= 1;
+        else shot.life = 0;
+        break;
+      }
+    } else if (shot.life > 0 && Math.hypot(shot.x - p.x, shot.y - p.y) < shot.r + p.r) {
       damagePlayer(state, shot.dmg, shot.x, shot.y);
       shot.life = 0;
     }
