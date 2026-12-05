@@ -680,6 +680,16 @@ window.addEventListener('error', () => {
   if (banner) banner.classList.remove('hidden');
 });
 
+/* The game is landscape only. If the phone is turned upright mid-run, the run
+   pauses rather than carrying on behind a screen the player cannot see. */
+const portraitQuery = window.matchMedia('(orientation: portrait) and (max-width: 820px)');
+function orientationWatch() {
+  const portrait = portraitQuery.matches;
+  if (portrait && running && !paused) togglePause(true);
+}
+portraitQuery.addEventListener?.('change', orientationWatch);
+window.addEventListener('orientationchange', () => setTimeout(orientationWatch, 150));
+
 /* ------------------------------------------------------- account, lobby ---
    One character per account. The hero is fixed at creation; the name can
    change once a month (the server enforces it). If the backend is unreachable
