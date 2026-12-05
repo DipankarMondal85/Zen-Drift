@@ -1188,12 +1188,40 @@ function startGame(save = null) {
 
 /* ------------------------------------------------------------- the bag --- */
 
+/**
+ * A small silhouette per weapon and garment, so a row is recognisable before
+ * you read it. Drawn as inline SVG: no image files, no requests.
+ */
+function itemIcon(id) {
+  const item = itemById(id);
+  if (!item) return '';
+  const stroke = 'currentColor';
+  const base = '<svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="' + stroke +
+    '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  const body = {
+    gun_pistol: '<path d="M6 12h14l3 4h3"/><path d="M9 12v4"/><path d="M6 12v5h6v-5"/>',
+    gun_shotgun: '<path d="M4 14h22"/><path d="M8 14v4l5 4"/><path d="M6 18h7"/>',
+    gun_rifle: '<path d="M3 15h24"/><path d="M11 15v5l6 3"/><path d="M17 11v4"/><path d="M23 12v3"/>',
+    blade_rusty: '<path d="M8 24 24 8"/><path d="M6 22l4 4"/><path d="M20 6l4 4"/>',
+    blade_iron: '<path d="M8 24 25 7"/><path d="M6 22l4 4"/><path d="M21 5l4 4"/>',
+    blade_ember: '<path d="M8 24 25 7"/><path d="M6 22l4 4"/><path d="M21 5l4 4"/><circle cx="24" cy="8" r="2.4"/>',
+    cloth_rags: '<path d="M12 6h8l4 6-4 2v12H12V14l-4-2z"/>',
+    cloth_leather: '<path d="M12 6h8l5 7-4 3v10H11V16l-4-3z"/>',
+    cloth_plate: '<path d="M12 5h8l5 7-4 3v11H11V15l-4-3z"/><path d="M14 16h4"/>',
+  }[id] || '<circle cx="16" cy="16" r="7"/>';
+  return base + body + '</svg>';
+}
+
 function bagRow(id) {
   const item = itemById(id);
   if (!item) return null;
   const on = game.player.equipped && game.player.equipped[item.slot] === id;
   const li = document.createElement('li');
   if (on) li.classList.add('on');
+
+  const icon = document.createElement('span');
+  icon.className = 'bag-icon';
+  icon.innerHTML = itemIcon(id);
 
   const who = document.createElement('div');
   who.className = 'who';
@@ -1221,7 +1249,7 @@ function bagRow(id) {
     }
   });
 
-  li.append(who, btn);
+  li.append(icon, who, btn);
   return li;
 }
 
@@ -1264,6 +1292,7 @@ function renderStore() {
     const can = game.player.gold >= item.price;
     li.className = 'bag-row';
     li.innerHTML = `
+      <span class="bag-icon">${itemIcon(item.id)}</span>
       <div class="bag-meta">
         <b>${item.name}</b>
         <span>${item.desc || ''}</span>

@@ -1396,3 +1396,21 @@ kbd {
   .lobby-pets .pet-card b { font-size: 10.5px; }
   .lobby-pets .pet-card i { font-size: 9px; }
 }
+
+/* the little silhouette that leads a bag or store row */
+.bag-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex: 0 0 auto;
+  color: #d7e2f5;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+}
+
+.bag-row.on .bag-icon {
+  color: #ffcf7a;
+  border-color: rgba(255, 207, 122, 0.45);
+}

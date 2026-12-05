@@ -801,6 +801,30 @@ export function createRenderer(canvas) {
         ctx.beginPath();
         ctx.arc(x, y, shot.r * 3, 0, Math.PI * 2);
         ctx.fill();
+      } else if (shot.kind === 'bullet') {
+        // a bullet is a short hot streak with a glow behind it
+        const a = Math.atan2(shot.vy, shot.vx);
+        const speed = Math.hypot(shot.vx, shot.vy) || 1;
+        const tail = 6 + Math.min(18, speed * 0.02);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+
+        const glow = ctx.createLinearGradient(-tail, 0, 6, 0);
+        glow.addColorStop(0, 'rgba(255, 170, 90, 0)');
+        glow.addColorStop(0.6, 'rgba(255, 190, 110, 0.45)');
+        glow.addColorStop(1, 'rgba(255, 235, 180, 0.9)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.ellipse(-tail / 2, 0, tail / 2 + 3, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff4d0';
+        ctx.beginPath();
+        ctx.arc(4, 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       } else {
         const a = Math.atan2(shot.vy, shot.vx);
         ctx.save();
