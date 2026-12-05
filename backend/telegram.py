@@ -67,6 +67,30 @@ def check_strings(init_data: str, fields: dict[str, str]) -> list[str]:
     return candidates
 
 
+def verify_signature(init_data: str, fields: dict[str, str], signature: str, bot_token: str) -> bool:
+    """Check Telegram's Ed25519 `signature` against the key derived from the token.
+
+    Telegram derives the key pair from the bot token (private = sha256(token)),
+    so a valid signature proves the payload was minted for this bot - without
+    depending on how the older HMAC was shaped.
+    """
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        import base64
+
+        secret = hashlib.sha256(bot_token.encode()).digest()
+        public = Ed25519PrivateKey.from_private_bytes(secret).public_key()
+
+        without = {k: v for k, v in fields.items() if k not in ("hash", "signature")}
+        message = "\n".join(f"{k}={without[k]}" for k in sorted(without)).encode()
+
+        raw = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
+        public.verify(raw, message)
+        return True
+    except Exception:  # noqa: BLE001 - any failure simply means "not proven"
+        return False
+
+
 def verify_init_data(
     init_data: str,
     bot_token: str,
@@ -104,10 +128,17 @@ def verify_init_data(
     # values, and the values still percent-encoded. Both are one HMAC with the
     # bot token, so a match on either proves Telegram wrote this payload for
     # this bot — and nothing else does.
-    if not any(
+    proven = any(
         hmac.compare_digest(sign(candidate, bot_token), received)
         for candidate in check_strings(init_data, fields)
-    ):
+    )
+
+    # Newer clients also carry an Ed25519 signature. It is checked against the
+    # key Telegram derives from this bot's token, so it proves the same thing.
+    if not proven and fields.get("signature"):
+        proven = verify_signature(init_data, fields, fields["signature"], bot_token)
+
+    if not proven:
         raise InitDataError("signature mismatch")
 
     try:
