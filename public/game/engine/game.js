@@ -22,6 +22,8 @@ import {
 } from './items.js';
 
 import {
+  MAP_W,
+  MAP_H,
   generateWorld,
   moveCircle,
   circleBlocked,
@@ -100,6 +102,7 @@ export function xpForLevel(level) {
 
 export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' } = {}) {
   const world = generateWorld(seed);
+  const spawnPoint = { x: world.start.x, y: world.start.y };
   const state = {
     seed,
     world,
@@ -125,9 +128,8 @@ export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' 
     nextId: 1,
   };
 
-  state.pet = makePet(save?.petId || petId, world.start.x - 34, world.start.y + 6);
-  state.campX = world.start.x;
-  state.campY = world.start.y;
+  state.campX = spawnPoint.x;
+  state.campY = spawnPoint.y;
 
   state.wildlife = (world.wildlife || []).map((w) => ({
     ...w,
@@ -141,8 +143,8 @@ export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' 
     gender: gender === 'f' ? 'f' : 'm',
     inventory: [STARTER.weapon, STARTER.bag, STARTER.shirt, STARTER.pants],
     equipped: { ...STARTER },
-    x: world.start.x,
-    y: world.start.y,
+    x: spawnPoint.x,
+    y: spawnPoint.y,
     r: PLAYER.r,
     hp: PLAYER.maxHp,
     maxHp: PLAYER.maxHp,
@@ -171,8 +173,50 @@ export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' 
 
   for (const spawn of world.spawns) spawnMonster(state, spawn);
 
+  // nothing may be waiting on the doorstep
+  for (const monster of state.monsters) {
+    const away = Math.hypot(monster.x - state.player.x, monster.y - state.player.y);
+    if (away < 190) {
+      const angle = Math.random() * Math.PI * 2;
+      const spot = findOpenSpot(world, state.player.x + Math.cos(angle) * 260, state.player.y + Math.sin(angle) * 260, monster.r + 2);
+      if (spot) {
+        monster.x = spot.x;
+        monster.y = spot.y;
+        monster.homeX = spot.x;
+        monster.homeY = spot.y;
+      }
+    }
+  }
+
   if (save) applySave(state, save);
+
+  // the companion arrives beside wherever the hero actually is
+  state.pet = makePet(save?.petId || petId, state.player.x - 34, state.player.y + 6);
   return state;
+}
+
+/** Somewhere open to wake up, never the same place twice. */
+function pickSpawn(world) {
+  const arena = world.arena;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const x = 4 + Math.random() * (MAP_W - 8);
+    const y = 4 + Math.random() * (MAP_H - 8);
+    if (Math.hypot(x - arena.cx, y - arena.cy) < arena.r + 8) continue;
+    const spot = findOpenSpot(world, x * TILE, y * TILE, 14);
+    if (!spot || !spot.x || !spot.y) continue;
+
+    // a spawn with room around it: the hero must be able to walk out of it, and
+    // an arrow from a few tiles away must have a clear line to arrive
+    let open = 0;
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      const px = spot.x + Math.cos(angle) * 220;
+      const py = spot.y + Math.sin(angle) * 220;
+      if (!circleBlocked(world, px, py, 10)) open += 1;
+    }
+    if (open >= 6) return spot;
+  }
+  return { x: world.start.x, y: world.start.y };
 }
 
 function spawnMonster(state, spawn) {

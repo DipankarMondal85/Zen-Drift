@@ -1292,7 +1292,11 @@ function renderLobbyPanel(kind) {
     const owned = new Set(
       (data.inventory || []).concat(Object.values(data.equipped || {})).filter(Boolean),
     );
-    for (const item of Object.values(ITEMS).filter((i) => i.price > 0 && !owned.has(i.id))) {
+    const forSale = Object.values(ITEMS)
+      .filter((i) => i.price > 0 && !owned.has(i.id))
+      .sort((a, b) => b.price - a.price);          // dearest at the top
+
+    for (const item of forSale) {
       const can = data.gold >= item.price;
       const li = document.createElement('li');
       li.className = 'modal-row';
@@ -1301,8 +1305,11 @@ function renderLobbyPanel(kind) {
         <div class="grow"><b>${item.name}</b><span>${item.desc || ''}</span></div>
         <button class="ghost small" type="button" ${can ? '' : 'disabled'}>${item.price} 🪙</button>`;
       li.querySelector('button').addEventListener('click', () => {
-        if (!can) return;
-        if (game && game.player) {
+        if (data.gold < item.price) {
+          toast(`You need ${item.price - data.gold} more gold`, 'levelup');
+          return;
+        }
+        if (running && game && game.player) {
           game.player.gold -= item.price;
           grantItem(game, item.id);
           writeSave();
@@ -1336,7 +1343,13 @@ function renderLobbyPanel(kind) {
       row.className = 'modal-row';
       row.innerHTML = `<div class="grow"><b>Signed out</b><span>Telegram knows who you are — link it and your progress follows you.</span></div>
         <button class="primary small" type="button">Link Telegram</button>`;
-      row.querySelector('button').addEventListener('click', () => telegramSignIn());
+      row.querySelector('button').addEventListener('click', async () => {
+        const btn = row.querySelector('button');
+        btn.disabled = true;
+        btn.textContent = 'Linking…';
+        await telegramSignIn();
+        renderLobbyPanel('account');
+      });
       body.append(row);
     }
 
