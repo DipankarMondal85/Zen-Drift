@@ -1330,6 +1330,16 @@ function renderLobbyPanel(kind) {
     head.textContent = 'Account';
     body.append(head);
 
+    // Inside Telegram, the account can be claimed with one tap.
+    if (telegram.user() && !readSession()) {
+      const row = document.createElement('div');
+      row.className = 'modal-row';
+      row.innerHTML = `<div class="grow"><b>Signed out</b><span>Telegram knows who you are — link it and your progress follows you.</span></div>
+        <button class="primary small" type="button">Link Telegram</button>`;
+      row.querySelector('button').addEventListener('click', () => telegramSignIn());
+      body.append(row);
+    }
+
     const mins = Math.max(1, Math.round((Date.now() - sessionStart) / 60000));
     const session = readSession();
     const rows = [
@@ -1883,6 +1893,17 @@ const login = createLogin({
 });
 
 /** Telegram's door: the signed payload the Mini App already carries. */
+/* The Telegram door only works inside Telegram: there the client signs a
+   payload. In an ordinary browser the button is hidden rather than sitting
+   there doing nothing. */
+function hideTelegramDoor() {
+  const btn = document.getElementById('btnTelegramLogin');
+  if (!btn) return;
+  const inside = !!telegram.user();
+  btn.classList.toggle('hidden', !inside);
+  if (inside) btn.textContent = `Continue as ${telegram.user().name || 'your Telegram self'}`;
+}
+
 async function telegramSignIn() {
   const status = document.getElementById('loginStatus');
   const initData = tgInitData();
@@ -2896,6 +2917,7 @@ function keepFieldInView() {
 }
 
 keepFieldInView();
+hideTelegramDoor();
 goFullscreenOnRotate();
 runSplash();
 bootAccount();
