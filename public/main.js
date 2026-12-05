@@ -971,7 +971,9 @@ document.getElementById('btnSplashRetry')?.addEventListener('click', () => locat
 
 /** What the popup shows: the live run if there is one, else the saved hero. */
 function lobbyData() {
-  if (game && game.player) {
+  // Only a run in progress counts as live: a leftover game object from a
+  // finished run has zeros in it, and that hid every finished mission.
+  if (running && game && game.player) {
     return {
       gold: game.player.gold || 0,
       level: game.player.level || 1,
@@ -1031,13 +1033,13 @@ const MISSION_POOL = [
 
 /** Which jobs have already been paid, from the save. */
 function claimedJobs() {
-  if (game && game.player) return game.player.claimed || {};
+  if (running && game && game.player) return game.player.claimed || {};
   const save = readSave();
   return (save && save.player && save.player.claimed) || {};
 }
 
 function markJobClaimed(id) {
-  if (game && game.player) {
+  if (running && game && game.player) {
     game.player.claimed = game.player.claimed || {};
     game.player.claimed[id] = Date.now();
     writeSave();
@@ -1053,7 +1055,7 @@ function markJobClaimed(id) {
 
 /** Gold has to land somewhere: the live run, the save, or a fresh save. */
 function grantGold(amount) {
-  if (game && game.player) {
+  if (running && game && game.player) {
     game.player.gold = (game.player.gold || 0) + amount;
     writeSave();
     return game.player.gold;

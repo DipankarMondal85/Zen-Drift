@@ -93,6 +93,15 @@ export function createRenderer(canvas) {
         } else {
           ctx.fillStyle = n > 0.5 ? colors[1] : colors[0];
           ctx.fillRect(px, py, TILE, TILE);
+
+          // light falls from above: every tile is lit at the top and shaded at
+          // the bottom, which gives the ground depth instead of a flat wash
+          const light = ctx.createLinearGradient(px, py, px, py + TILE);
+          light.addColorStop(0, 'rgba(255, 250, 235, 0.09)');
+          light.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
+          light.addColorStop(1, 'rgba(0, 0, 0, 0.18)');
+          ctx.fillStyle = light;
+          ctx.fillRect(px, py, TILE, TILE);
           // small ground detail
           if (n > 0.86) {
             ctx.fillStyle = 'rgba(0, 0, 0, 0.10)';
