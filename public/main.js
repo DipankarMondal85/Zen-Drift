@@ -1342,7 +1342,12 @@ function renderLobbyPanel(kind) {
 
     const mins = Math.max(1, Math.round((Date.now() - sessionStart) / 60000));
     const session = readSession();
+    const tgName = telegram.user()?.name;
     const rows = [
+      ['Signed in as', session
+        ? (tgName ? `${tgName} (Telegram)` : session.playerId)
+        : (isGuest() ? 'guest - saved in this browser' : 'not signed in')],
+      ['Account id', session ? session.playerId : (playerId() || '-')],
       ['Name', profile?.name || 'Wanderer'],
       ['Level', String(data.level)],
       ['Gold', `${data.gold} 🪙`],
@@ -1840,6 +1845,8 @@ function paintLobby() {
   const guest = !readSession() && isGuest();
   const who = `${heroGender() === 'f' ? 'Female' : 'Male'} · level ${level} · ${gold} gold`;
   el.lobbyDetail.textContent = guest ? `${who} · guest` : who;
+  const accountChip = document.getElementById('lobbyAccount');
+  if (accountChip) accountChip.classList.toggle('signed-in', !!readSession());
   const goldChip = document.getElementById('purseGold');
   const levelChip = document.getElementById('purseLevel');
   if (goldChip) goldChip.textContent = `🪙 ${gold}`;
