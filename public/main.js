@@ -1953,7 +1953,10 @@ async function telegramSignIn() {
       body: '{}',
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) throw new Error(data.error || 'Telegram sign-in failed');
+    if (!res.ok || !data.token) {
+      const why = data.reason ? ` (${data.reason})` : '';
+      throw new Error((data.error || 'Telegram sign-in failed') + why);
+    }
     writeSession({ token: data.token, playerId: data.playerId });
     telemetry.feature('account_telegram');
     bootAccount();
