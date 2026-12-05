@@ -30,8 +30,10 @@
 </p>
 
 <p align="center">
-  <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/gameplay.gif" alt="ZenDrift gameplay" width="720" /></a>
+  <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/gameplay.gif" alt="ZenDrift, from the sign-in screen to the first steps of a run" width="720" /></a>
 </p>
+
+<p align="center"><em>Sign in, the lobby, and the first steps of a run — about two seconds.</em></p>
 
 <p align="center">
   <a href="https://zendrift.quarry.dpdns.org/"><img src="docs/india-patch.png" width="92" alt="Made in India — play ZenDrift" /></a>
@@ -67,7 +69,8 @@ device. Portrait and landscape both work.
 
 | | |
 |---|---|
-| ![Title](docs/screenshot-title.png) | ![Boss fight](docs/screenshot-boss.png) |
+| ![Sign in](docs/screenshot-login.png) | ![Lobby](docs/screenshot-lobby.png) |
+| ![A run](docs/screenshot-game.png) | ![Boss fight](docs/screenshot-boss.png) |
 | ![Phone](docs/screenshot-mobile.png) | ![Landscape](docs/screenshot-landscape.png) |
 
 ## Project structure
