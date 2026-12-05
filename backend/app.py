@@ -632,6 +632,20 @@ def create_app(
         try:
             player_id = player_id_from(request.headers.get("x-telegram-init-data", ""), app.state.bot_token)
         except InitDataError as exc:
+            raw = request.headers.get("x-telegram-init-data", "")
+            shape = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "len": len(raw), "reason": str(exc)[:60]}
+            for part in raw.split("&"):
+                key, _, value = part.partition("=")
+                if key in ("auth_date", "user") and value:
+                    try:
+                        if key == "auth_date":
+                            shape["authDate"] = int(value)
+                        else:
+                            from urllib.parse import unquote
+                            shape["user"] = json.loads(unquote(value)).get("id")
+                    except Exception:  # noqa: BLE001 - a diagnostic only
+                        pass
+            app.state.last_init = shape
             return JSONResponse(
                 {"error": "Telegram verification failed", "reason": str(exc)[:80]},
                 status_code=401,
@@ -663,6 +677,20 @@ def create_app(
         try:
             player_id = verify_login_widget(payload, app.state.bot_token)
         except InitDataError as exc:
+            raw = request.headers.get("x-telegram-init-data", "")
+            shape = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "len": len(raw), "reason": str(exc)[:60]}
+            for part in raw.split("&"):
+                key, _, value = part.partition("=")
+                if key in ("auth_date", "user") and value:
+                    try:
+                        if key == "auth_date":
+                            shape["authDate"] = int(value)
+                        else:
+                            from urllib.parse import unquote
+                            shape["user"] = json.loads(unquote(value)).get("id")
+                    except Exception:  # noqa: BLE001 - a diagnostic only
+                        pass
+            app.state.last_init = shape
             return JSONResponse(
                 {"error": "Telegram verification failed", "reason": str(exc)[:80]},
                 status_code=401,
@@ -934,6 +962,7 @@ def create_app(
                 ),
                 "botUsername": bot_username(app.state.bot_token),
                 "lastUpdate": getattr(app.state, "last_update", None),
+                "lastInit": getattr(app.state, "last_init", None),
             }
         )
 
