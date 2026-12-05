@@ -1016,6 +1016,41 @@ function equipFromLobby(id) {
   renderLobbyPanel('bag');
 }
 
+/** The jobs a player can be given. Each one pays exactly once. */
+const MISSION_POOL = [
+  { id: 'slay10', label: 'Slay 10 beasts', need: 10, pay: 60, have: (d) => d.kills || 0 },
+  { id: 'slay25', label: 'Slay 25 beasts', need: 25, pay: 120, have: (d) => d.kills || 0 },
+  { id: 'lvl3', label: 'Reach level 3', need: 3, pay: 45, have: (d) => d.level || 1 },
+  { id: 'lvl5', label: 'Reach level 5', need: 5, pay: 90, have: (d) => d.level || 1 },
+  { id: 'lvl8', label: 'Reach level 8', need: 8, pay: 150, have: (d) => d.level || 1 },
+  { id: 'arm', label: 'Hold a weapon in hand', need: 1, pay: 30, have: (d) => (d.equipped && d.equipped.weapon ? 1 : 0) },
+  { id: 'clad', label: 'Wear an outfit', need: 1, pay: 30, have: (d) => (d.equipped && d.equipped.outfit ? 1 : 0) },
+  { id: 'purse', label: 'Save up 200 gold', need: 200, pay: 70, have: (d) => d.gold || 0 },
+  { id: 'purse5', label: 'Save up 500 gold', need: 500, pay: 140, have: (d) => d.gold || 0 },
+];
+
+/** Which jobs have already been paid, from the save. */
+function claimedJobs() {
+  if (game && game.player) return game.player.claimed || {};
+  const save = readSave();
+  return (save && save.player && save.player.claimed) || {};
+}
+
+function markJobClaimed(id) {
+  if (game && game.player) {
+    game.player.claimed = game.player.claimed || {};
+    game.player.claimed[id] = Date.now();
+    writeSave();
+    return;
+  }
+  const save = readSave() || { player: {} };
+  save.player = save.player || {};
+  save.player.claimed = save.player.claimed || {};
+  save.player.claimed[id] = Date.now();
+  save.savedAt = Date.now();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* private */ }
+}
+
 /** Gold has to land somewhere: the live run, the save, or a fresh save. */
 function grantGold(amount) {
   if (game && game.player) {
@@ -1086,33 +1121,48 @@ function renderLobbyPanel(kind) {
   }
 
   if (kind === 'missions') {
+    const claimed = claimedJobs();
     const head = document.createElement('h3');
-    head.textContent = 'Three jobs, paid in gold';
+    head.textContent = 'Jobs';
     body.append(head);
 
     const ul = document.createElement('ul');
-    const jobs = [
-      { label: 'Slay 10 beasts', have: Math.min(10, data.kills), need: 10, pay: 60 },
-      { label: 'Reach level 5', have: Math.min(5, data.level), need: 5, pay: 90 },
-      { label: 'Open the bag and equip something', have: data.equipped.weapon ? 1 : 0, need: 1, pay: 30 },
-    ];
-    for (const job of jobs) {
-      const done = job.have >= job.need;
+    const open = MISSION_POOL.filter((job) => !claimed[job.id]).slice(0, 4);
+
+    for (const job of open) {
+      const have = Math.min(job.need, job.have(data));
+      const done = have >= job.need;
       const li = document.createElement('li');
       li.className = 'modal-row';
       li.innerHTML = `
-        <div class="grow"><b>${job.label}</b><span>${job.have} / ${job.need}${done ? ' · done' : ''}</span></div>
+        <div class="grow"><b>${job.label}</b><span>${have} / ${job.need}${done ? ' · ready' : ''}</span></div>
         <button class="ghost small" type="button" ${done ? '' : 'disabled'}>${done ? 'Claim ' + job.pay + ' 🪙' : job.pay + ' 🪙'}</button>`;
       li.querySelector('button').addEventListener('click', () => {
         if (!done) return;
+        if (claimedJobs()[job.id]) return;      // already paid: never twice
+        markJobClaimed(job.id);
         const total = grantGold(job.pay);
-        toast(`+${job.pay} gold · ${total} in the purse`, 'chest');
+        toast(`+${job.pay} gold claimed · ${total} in the purse`, 'chest');
         paintLobby();
         renderLobbyPanel('missions');
       });
       ul.append(li);
     }
+    if (!open.length) {
+      const li = document.createElement('li');
+      li.className = 'modal-row';
+      li.innerHTML = '<span>Every job is done. New ones arrive tomorrow.</span>';
+      ul.append(li);
+    }
     body.append(ul);
+
+    const paid = Object.keys(claimed).length;
+    const note = document.createElement('p');
+    note.className = 'modal-note';
+    note.textContent = paid
+      ? `${paid} job${paid === 1 ? '' : 's'} paid out today. A job pays once, then it is gone.`
+      : 'A job pays once. When you claim it, a new one takes its place.';
+    body.append(note);
     return;
   }
 
@@ -1282,8 +1332,19 @@ function drawLobbyFigure() {
   g.clearRect(0, 0, canvas.width, canvas.height);
 
   const hx = 150, hy = 250;
+
+  // what is in the hand, and what is worn: both come from the save
+  const save = readSave();
+  const gear = (save && save.player && save.player.equipped) || {};
+  const weapon = itemById(gear.weapon) || null;
+  const outfit = itemById(gear.outfit) || null;
+
+  const outfitColour = outfit
+    ? ({ cloth_rags: '#7a7466', cloth_leather: '#8a5a3c', cloth_plate: '#8e9bb3' }[outfit.id] || '#e8dcc8')
+    : (female ? '#e8dcc8' : '#3c5b8c');
+
   const cape = female ? '#e2557f' : '#3c5b8c';
-  const body = female ? '#e8dcc8' : '#3c5b8c';
+  const body = outfitColour;
   const trim = female ? '#b3243f' : '#527bb8';
 
   // shadow
@@ -1328,14 +1389,43 @@ function drawLobbyFigure() {
   g.beginPath(); g.arc(hx, hy - 130, 17, Math.PI, Math.PI * 2); g.fill();
   g.fillRect(hx - 2.4, hy - 142, 4.8, 16);
 
-  // blade
-  g.strokeStyle = '#dfe8f5';
-  g.lineWidth = 6.5;
-  g.lineCap = 'round';
-  g.beginPath(); g.moveTo(hx + 40, hy - 70); g.lineTo(hx + 62, hy - 132); g.stroke();
-  g.strokeStyle = '#a98b5e';
-  g.lineWidth = 8;
-  g.beginPath(); g.moveTo(hx + 36, hy - 60); g.lineTo(hx + 46, hy - 82); g.stroke();
+  // what the hero holds: a blade in one hand, a long gun in two
+  if (weapon && weapon.kind === 'gun') {
+    const twoHanded = weapon.id !== 'gun_pistol';
+    g.fillStyle = '#2b3140';
+    g.strokeStyle = '#8d99ad';
+    g.lineWidth = 2;
+
+    if (twoHanded) {
+      // both hands come together on the weapon
+      g.fillStyle = '#3c5b8c';
+      g.beginPath(); g.ellipse(hx + 26, hy - 78, 9, 18, -0.5, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(hx - 4, hy - 66, 8, 16, 0.9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#e7c9a2';
+      g.beginPath(); g.arc(hx + 30, hy - 58, 6, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(hx + 6, hy - 56, 6, 0, Math.PI * 2); g.fill();
+    }
+
+    g.save();
+    g.translate(hx + 24, hy - 60);
+    g.rotate(-0.25);
+    g.fillStyle = '#2b3140';
+    const len = weapon.id === 'gun_rifle' ? 62 : weapon.id === 'gun_shotgun' ? 48 : 26;
+    g.fillRect(-6, -4, len, 8);                    // barrel
+    g.fillRect(-14, -2, 12, 7);                    // stock
+    g.fillRect(-2, 4, 7, 10);                      // grip
+    g.strokeStyle = '#8d99ad';
+    g.strokeRect(-6, -4, len, 8);
+    g.restore();
+  } else {
+    g.strokeStyle = '#dfe8f5';
+    g.lineWidth = 6.5;
+    g.lineCap = 'round';
+    g.beginPath(); g.moveTo(hx + 40, hy - 70); g.lineTo(hx + 62, hy - 132); g.stroke();
+    g.strokeStyle = '#a98b5e';
+    g.lineWidth = 8;
+    g.beginPath(); g.moveTo(hx + 36, hy - 60); g.lineTo(hx + 46, hy - 82); g.stroke();
+  }
 
   // the companion
   const fx = 300, fy = 250;
