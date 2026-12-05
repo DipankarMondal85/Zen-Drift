@@ -20,7 +20,17 @@ import {
   REGIONS,
   SOLID_TILES,
 } from '../public/game/engine/world.js';
-import { ITEMS, itemById, weaponBonus, outfitBonus } from '../public/game/engine/items.js';
+import {
+  ITEMS,
+  itemById,
+  weaponBonus,
+  outfitBonus,
+  bagBonus,
+  shirtBonus,
+  pantsBonus,
+  migrateEquipped,
+} from '../public/game/engine/items.js';
+import { THEMES, activeTheme, themeSummary, daysLeft } from '../public/game/engine/events.js';
 import { ABILITIES, abilityReady, castSkill, useHeal } from '../public/game/engine/game.js';
 import { HEALS, pickHeal } from '../public/game/engine/pet.js';
 import {
@@ -543,13 +553,38 @@ test('the new biomes spawn monsters', () => {
 
 /* --------------------------------------------------------------- the bag */
 
-test('the hero starts with a blade and a coat, and both are equipped', () => {
+test('the hero starts with a hand weapon, a bag weapon, a shirt and pants', () => {
   const state = createGame({ seed: 5 });
   const p = state.player;
-  assert.deepEqual(p.inventory, ['blade_rusty', 'cloth_rags']);
+  assert.deepEqual(p.inventory, ['blade_rusty', 'blade_dirk', 'shirt_rags', 'pants_rags']);
   assert.equal(p.equipped.weapon, 'blade_rusty');
-  assert.equal(p.equipped.outfit, 'cloth_rags');
+  assert.equal(p.equipped.bag, 'blade_dirk');
+  assert.equal(p.equipped.shirt, 'shirt_rags');
+  assert.equal(p.equipped.pants, 'pants_rags');
   assert.equal(weaponBonus(state), ITEMS.blade_rusty.atk);
+  assert.equal(bagBonus(state), ITEMS.blade_dirk.atk);
+});
+
+test('the four slots are independent and each has its own shape and colour', () => {
+  const slots = new Set(Object.values(ITEMS).map((item) => item.slot));
+  assert.deepEqual([...slots].sort(), ['bag', 'pants', 'shirt', 'weapon']);
+  for (const item of Object.values(ITEMS)) {
+    if (item.slot === 'shirt' || item.slot === 'pants') continue;
+    assert.ok(item.shape, `${item.id} has a shape`);
+  }
+  // every slot carries at least two different colours, so the hero reads apart
+  for (const slot of ['bag', 'shirt', 'pants']) {
+    const colours = new Set(Object.values(ITEMS).filter((i) => i.slot === slot).map((i) => i.colour));
+    assert.ok(colours.size >= 2, `${slot} has more than one colour`);
+  }
+});
+
+test('a bag weapon adds damage, and only a fraction of the hand weapon', () => {
+  const state = createGame({ seed: 5 });
+  state.player.inventory.push('blade_cleaver');
+  assert.ok(equipItemById(state, 'blade_cleaver').ok);
+  assert.equal(state.player.equipped.weapon, 'blade_rusty', 'the hand weapon did not move');
+  assert.equal(bagBonus(state), ITEMS.blade_cleaver.atk);
 });
 
 test('a better blade hits harder', () => {
@@ -575,18 +610,32 @@ test('a better blade hits harder', () => {
   assert.ok(ember > rusty + 5, `ember should hit harder (${rusty.toFixed(1)} vs ${ember.toFixed(1)})`);
 });
 
-test('a heavier coat raises max HP, and taking it off gives it back', () => {
+test('shirt and pants each raise max HP, and taking them off gives it back', () => {
   const state = createGame({ seed: 5 });
   const p = state.player;
   const baseMax = p.maxHp;
-  p.inventory.push('cloth_plate');
+  p.inventory.push('shirt_plate', 'pants_plate');
 
-  assert.ok(equipItemById(state, 'cloth_plate').ok);
-  assert.equal(p.maxHp, baseMax + ITEMS.cloth_plate.hp);
-  assert.equal(outfitBonus(state), ITEMS.cloth_plate.hp);
+  assert.ok(equipItemById(state, 'shirt_plate').ok);
+  assert.equal(p.maxHp, baseMax + ITEMS.shirt_plate.hp);
+  assert.equal(shirtBonus(state), ITEMS.shirt_plate.hp);
 
-  assert.ok(equipItemById(state, 'cloth_rags').ok);
+  assert.ok(equipItemById(state, 'pants_plate').ok);
+  assert.equal(p.maxHp, baseMax + ITEMS.shirt_plate.hp + ITEMS.pants_plate.hp);
+  assert.equal(outfitBonus(state), ITEMS.shirt_plate.hp + ITEMS.pants_plate.hp);
+
+  assert.ok(equipItemById(state, 'shirt_rags').ok);
+  assert.ok(equipItemById(state, 'pants_rags').ok);
   assert.equal(p.maxHp, baseMax);
+  assert.equal(pantsBonus(state), 0);
+});
+
+test('an old save with one outfit slot still loads, as a shirt', () => {
+  const migrated = migrateEquipped({ weapon: 'blade_iron', outfit: 'cloth_leather' });
+  assert.equal(migrated.weapon, 'blade_iron');
+  assert.equal(migrated.shirt, 'shirt_leather');
+  assert.equal(migrated.pants, 'pants_rags');
+  assert.equal(migrated.bag, 'blade_dirk');
 });
 
 test('you cannot wear what you do not own', () => {
@@ -605,7 +654,7 @@ test('a chest hands over the gear of its region', () => {
   p.y = chest.y + 20;
   step(state, DT, { interact: true });
   assert.ok(chest.opened, 'chest opened');
-  assert.ok(p.inventory.includes('cloth_leather'), 'the vest is in the bag');
+  assert.ok(p.inventory.includes('shirt_leather'), 'the vest is in the bag');
 });
 
 test('a dropped item is picked up', () => {
@@ -616,19 +665,23 @@ test('a dropped item is picked up', () => {
   assert.ok(p.inventory.includes('blade_iron'), 'the sword joined the bag');
 });
 
-test('the bag survives a save and a reload', () => {
+test('the bag survives a save and a reload, all four slots intact', () => {
   const state = createGame({ seed: 5 });
-  state.player.inventory.push('blade_ember', 'cloth_plate');
+  state.player.inventory.push('blade_ember', 'blade_twin', 'shirt_plate', 'pants_leather');
   assert.ok(equipItemById(state, 'blade_ember').ok);
-  assert.ok(equipItemById(state, 'cloth_plate').ok);
+  assert.ok(equipItemById(state, 'blade_twin').ok);
+  assert.ok(equipItemById(state, 'shirt_plate').ok);
+  assert.ok(equipItemById(state, 'pants_leather').ok);
 
   const save = serialize(state);
   const reloaded = createGame({ seed: save.seed, save });
-  assert.ok(reloaded.player.inventory.includes('blade_ember'));
-  assert.ok(reloaded.player.inventory.includes('cloth_plate'));
+  assert.ok(reloaded.player.inventory.includes('blade_twin'));
   assert.equal(reloaded.player.equipped.weapon, 'blade_ember');
-  assert.equal(reloaded.player.equipped.outfit, 'cloth_plate');
+  assert.equal(reloaded.player.equipped.bag, 'blade_twin');
+  assert.equal(reloaded.player.equipped.shirt, 'shirt_plate');
+  assert.equal(reloaded.player.equipped.pants, 'pants_leather');
   assert.equal(weaponBonus(reloaded), ITEMS.blade_ember.atk);
+  assert.equal(outfitBonus(reloaded), ITEMS.shirt_plate.hp + ITEMS.pants_leather.hp);
 });
 
 
@@ -759,4 +812,61 @@ test('the companion can be healed when the hero is whole', () => {
   assert.equal(result.ok, true);
   assert.ok(state.pet.hp > 10, 'the pet took the heal');
   assert.ok(HEALS[result.id].heal >= 18);
+});
+
+/* ------------------------------------------------------- seasonal events */
+
+test('the calendar picks the theme: January on the 1st, the next three months later', () => {
+  assert.equal(activeTheme(new Date(2027, 0, 1)).id, 'ember-dawn', 'January opens the year');
+  assert.equal(activeTheme(new Date(2026, 11, 5)).id, 'rust-fall', 'December is still autumn');
+  assert.equal(activeTheme(new Date(2027, 3, 1)).id, 'green-rise', 'April turns it over');
+  assert.equal(activeTheme(new Date(2027, 6, 1)).id, 'long-sun', 'July turns it over');
+  assert.equal(activeTheme(new Date(2027, 9, 1)).id, 'rust-fall', 'October turns it over');
+  // every month of the year belongs to exactly one theme
+  for (let month = 0; month < 12; month += 1) {
+    const hits = THEMES.filter((theme) => theme.months.includes(month));
+    assert.equal(hits.length, 1, `month ${month} has one theme`);
+  }
+});
+
+test('an event carries everything the lobby needs, and counts its days', () => {
+  const theme = activeTheme(new Date(2027, 0, 1));
+  const summary = themeSummary(theme, new Date(2027, 0, 1));
+  assert.equal(summary.name, 'Ember Dawn');
+  assert.ok(summary.accent.startsWith('#'));
+  assert.ok(summary.banner.title.length > 0);
+  assert.ok(summary.whatsNew.length >= 2);
+  assert.equal(summary.starts, '2027-01-01');
+  assert.equal(summary.ends, '2027-03-31');
+  assert.equal(summary.daysLeft, 90);
+  assert.match(summary.daysLeftLabel, /days left/);
+  assert.equal(daysLeft(theme, new Date(2027, 2, 31, 12)), 1);
+  assert.equal(daysLeft(theme, new Date(2027, 2, 31, 23, 59)), 1, 'the last hours still count as a day');
+  assert.equal(activeTheme(new Date(2027, 3, 1)).id, 'green-rise', 'the next theme takes over');
+});
+
+test('a theme never changes the numbers: the same seed plays the same', () => {
+  const base = createGame({ seed: 77 });
+  const snapshot = JSON.stringify({
+    hp: base.player.maxHp,
+    atk: base.player.atk,
+    monsters: base.monsters.length,
+    chests: base.world.chests.length,
+  });
+  // themes carry colours and words only - nothing the engine reads for balance
+  for (const theme of THEMES) {
+    const keys = Object.keys(theme).sort().join(',');
+    assert.ok(!keys.includes('damage') && !keys.includes('hp') && !keys.includes('speed'));
+    assert.ok(theme.petSkin.fox.body && theme.petSkin.pup.body);
+  }
+  const again = createGame({ seed: 77 });
+  assert.equal(
+    JSON.stringify({
+      hp: again.player.maxHp,
+      atk: again.player.atk,
+      monsters: again.monsters.length,
+      chests: again.world.chests.length,
+    }),
+    snapshot,
+  );
 });

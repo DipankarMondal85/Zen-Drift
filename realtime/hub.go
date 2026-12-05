@@ -24,10 +24,17 @@ type client struct {
 	send   chan []byte
 	ip     string
 	scores *limiter
+	moves  *limiter
 	once   sync.Once
 	store  Store
 	log    *slog.Logger
 	origin string
+
+	// co-op
+	id   string
+	name string
+	room *room
+	peer *peerState
 }
 
 func (c *client) close() {
@@ -42,10 +49,16 @@ type hub struct {
 	clients map[*client]struct{}
 	store   Store
 	log     *slog.Logger
+	rooms   *roomSet
 }
 
 func newHub(store Store, log *slog.Logger) *hub {
-	return &hub{clients: make(map[*client]struct{}), store: store, log: log}
+	return &hub{
+		clients: make(map[*client]struct{}),
+		store:   store,
+		log:     log,
+		rooms:   newRoomSet(),
+	}
 }
 
 func (h *hub) add(c *client) {
@@ -57,6 +70,8 @@ func (h *hub) add(c *client) {
 }
 
 func (h *hub) remove(c *client) {
+	// leave the room first: the peers hear about it before the socket goes
+	h.rooms.leave(c)
 	h.mu.Lock()
 	delete(h.clients, c)
 	count := len(h.clients)
@@ -189,6 +204,44 @@ func (c *client) handle(payload []byte) {
 
 	case "ping":
 		c.hub.sendJSON(c, ServerMessage{Type: "pong", T: msg.T})
+
+	// ---- co-op ---------------------------------------------------------
+	case "room_create":
+		if msg.Name != "" {
+			c.name = cleanPeerName(msg.Name)
+		}
+		r := c.hub.rooms.create(c)
+		c.hub.sendJSON(c, roomMessage(r, c))
+
+	case "room_join":
+		if msg.Name != "" {
+			c.name = cleanPeerName(msg.Name)
+		}
+		r, problem := c.hub.rooms.join(c, msg.Room)
+		if r == nil {
+			c.hub.sendJSON(c, ServerMessage{Type: "error", Error: problem})
+			return
+		}
+		c.hub.sendJSON(c, roomMessage(r, c))
+		// everyone already inside meets the newcomer
+		if c.peer != nil {
+			joined := *c.peer
+			for other := range r.members {
+				if other != c {
+					c.hub.sendJSON(other, ServerMessage{Type: "peer_join", Peer: &joined})
+				}
+			}
+		}
+
+	case "room_leave":
+		c.hub.rooms.leave(c)
+		c.hub.sendJSON(c, ServerMessage{Type: "room_closed"})
+
+	case "move":
+		if c.moves != nil && !c.moves.allow(c.ip) {
+			return // a flood is dropped, not answered
+		}
+		c.hub.rooms.move(c, msg.X, msg.Y, msg.Facing, msg.Anim)
 
 	case "score":
 		if c.store == nil {

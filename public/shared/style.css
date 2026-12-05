@@ -1168,8 +1168,9 @@ kbd {
 }
 
 /* ------------------------------------------------------------------ lobby */
-/* The lobby fills the screen: a street at dusk, the hero on the road, and a
-   bottom bar with START and the sections. */
+/* A Free Fire-shaped lobby: tab rail on the left, the hero in the middle,
+   the loadout on the right, START in the bottom corner, and the account with
+   a place of its own at the top left. */
 .screen#screenTitle {
   padding: 0;
   place-items: stretch;
@@ -1246,6 +1247,7 @@ kbd {
   z-index: 1;
 }
 
+/* ---- the account, its own place ---------------------------------------- */
 .lobby-top {
   position: absolute;
   left: 0;
@@ -1255,7 +1257,7 @@ kbd {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  z-index: 3;
+  z-index: 4;
 }
 
 .lobby-top .hero-card {
@@ -1284,28 +1286,128 @@ kbd {
   white-space: nowrap;
 }
 
-.lobby-side {
+/* ---- the tab rail, down the left --------------------------------------- */
+.lobby-rail {
   position: absolute;
-  left: 12px;
-  top: 74px;
-  width: 236px;
-  max-height: calc(100% - 190px);
-  overflow-y: auto;
+  left: 14px;
+  top: 76px;
+  bottom: 96px;
+  width: 92px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  z-index: 2;
+  z-index: 3;
 }
 
-.lobby-stage {
-  position: absolute;
-  left: 50%;
-  bottom: 92px;
-  transform: translateX(-50%);
+.rail-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 12, 18, 0.62);
+  color: #d7e0ee;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.rail-btn:hover,
+.rail-btn:focus-visible {
+  border-color: var(--accent, #ff9a5c);
+  background: rgba(20, 26, 36, 0.86);
+  transform: translateX(2px);
+}
+
+.rail-icon {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--accent, #ff9a5c);
+}
+
+.rail-sub {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: #93a0b5;
+}
+
+/* ---- the middle: event banner and the hero ----------------------------- */
+.lobby-centre {
+  position: absolute;
+  left: 118px;
+  right: 246px;
+  top: 76px;
+  bottom: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
   z-index: 2;
+  pointer-events: none;
+}
+
+.event-banner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 560px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 4px solid var(--accent, #ff9a5c);
+  background: linear-gradient(100deg, rgba(10, 14, 20, 0.88), rgba(10, 14, 20, 0.55));
+  backdrop-filter: blur(6px);
+}
+
+.event-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.event-copy b {
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--accent2, #ffd98a);
+}
+
+.event-copy span {
+  font-size: 11.5px;
+  color: #b9c4d4;
+  line-height: 1.35;
+}
+
+.event-days {
+  margin-left: auto;
+  flex: none;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 8px;
+  color: var(--event-ink, #2a1405);
+  background: var(--accent, #ff9a5c);
+  white-space: nowrap;
+}
+
+.lobby-stage {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 #lobbyFigure {
@@ -1315,58 +1417,132 @@ kbd {
   filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.5));
 }
 
-.lobby-pets {
-  margin-top: 2px;
+.lobby-tagline {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(220, 230, 245, 0.55);
 }
 
-.lobby-bottom {
+/* ---- the loadout, down the right --------------------------------------- */
+.gear-rail {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 78px;
+  right: 14px;
+  top: 76px;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 3;
+}
+
+.gear-rail h2 {
+  margin: 0 0 2px;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #93a0b5;
+  font-weight: 700;
+}
+
+.gear-slot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 3px solid var(--accent, #ff9a5c);
+  background: rgba(8, 12, 18, 0.62);
+  color: #dfe7f2;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.gear-slot:hover,
+.gear-slot:focus-visible {
+  background: rgba(20, 26, 36, 0.86);
+}
+
+.gear-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--accent2, #ffd98a);
+  flex: none;
+}
+
+.gear-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gear-text small {
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8d99ad;
+}
+
+.gear-text b {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- START, bottom right ---------------------------------------------- */
+.lobby-actions {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 12px;
-  background: linear-gradient(0deg, rgba(5, 8, 12, 0.96), rgba(5, 8, 12, 0.35));
-  border-top: 1px solid var(--line);
   z-index: 4;
 }
 
-.lobby-bottom .start {
-  padding: 13px 30px;
+.coop-chip {
+  padding: 9px 14px;
   border-radius: 10px;
-  border: 0;
-  font-size: 16px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  color: #241505;
-  background: linear-gradient(180deg, #ffe07a, #ffc02e);
-  box-shadow: 0 10px 24px rgba(255, 190, 40, 0.35);
-}
-
-.lobby-tabs {
-  margin-left: auto;
-  display: flex;
-  gap: 4px;
-}
-
-.lobby-tab {
-  padding: 12px 20px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #cdd6e6;
-  background: transparent;
-  border: 1px solid transparent;
+  color: #cfe6ff;
+  background: rgba(8, 14, 22, 0.75);
+  border: 1px solid rgba(120, 190, 255, 0.35);
   cursor: pointer;
 }
 
-.lobby-tab:hover {
-  background: rgba(255, 255, 255, 0.08);
+.coop-chip.on {
+  color: #06251a;
+  background: #6ee08a;
+  border-color: #6ee08a;
+}
+
+.lobby-actions .start {
+  padding: 15px 40px;
+  border-radius: 12px;
+  border: 0;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #241505;
+  background: linear-gradient(180deg, #ffe07a, #ffc02e);
+  box-shadow: 0 10px 24px rgba(255, 190, 40, 0.35);
+  cursor: pointer;
+}
+
+.lobby-actions .start:hover {
+  filter: brightness(1.06);
 }
 
 .rename-row {
@@ -1376,7 +1552,7 @@ kbd {
   transform: translateX(-50%);
   display: flex;
   gap: 6px;
-  z-index: 5;
+  z-index: 6;
 }
 
 .lobby-status {
@@ -1385,45 +1561,162 @@ kbd {
   bottom: 66px;
   transform: translateX(-50%);
   margin: 0;
-  z-index: 5;
+  z-index: 6;
 }
 
-@media (max-height: 520px) {
-  #lobbyFigure { width: 250px; height: 180px; }
-  .lobby-stage { bottom: 80px; }
-  .lobby-bottom { height: 68px; }
-  .lobby-side { max-height: calc(100% - 150px); top: 62px; }
-  .lobby-tab { padding: 7px 10px; font-size: 10.5px; }
-  .lobby-bottom .start { padding: 11px 22px; font-size: 14px; }
+/* ---- the door's extras -------------------------------------------------- */
+.door-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 8px;
+  color: #7d8899;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 
-@media (max-width: 640px) {
-  .lobby-side { width: 150px; top: 62px; max-height: calc(100% - 170px); }
-  .lobby-side .board { padding: 8px 10px; }
-  .lobby-side h2 { font-size: 11px; }
-  .lobby-side .news li { font-size: 10.5px; }
-  #lobbyFigure { width: 250px; height: 180px; }
-  .lobby-pets .pet-card { padding: 5px 8px; }
-  .lobby-pets .pet-card b { font-size: 10.5px; }
-  .lobby-pets .pet-card i { font-size: 9px; }
+.door-or::before,
+.door-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
 }
 
-/* the little silhouette that leads a bag or store row */
-.bag-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  flex: 0 0 auto;
-  color: #d7e2f5;
-  background: rgba(255, 255, 255, 0.05);
+.telegram-door {
+  background: linear-gradient(180deg, #2aabee, #229ed9);
+  border-color: transparent;
+  color: #04121c;
+  font-weight: 800;
+}
+
+.steps {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.steps i {
+  width: 22px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.steps i.on {
+  background: var(--accent, #ff9a5c);
+}
+
+/* ---- the co-op HUD ----------------------------------------------------- */
+.coop-hud {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+  z-index: 3;
+}
+
+.coop-room,
+.coop-peers {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(8, 12, 18, 0.7);
   border: 1px solid var(--line);
+  letter-spacing: 0.06em;
 }
 
-.bag-row.on .bag-icon {
-  color: #ffcf7a;
-  border-color: rgba(255, 207, 122, 0.45);
+.coop-room { color: #ffd98a; }
+
+@media (max-height: 560px) {
+  #lobbyFigure { width: 250px; height: 180px; }
+  .lobby-rail { top: 64px; bottom: 78px; width: 80px; }
+  .lobby-centre { top: 64px; bottom: 76px; left: 104px; right: 210px; }
+  .gear-rail { top: 64px; width: 190px; }
+  .gear-slot { padding: 5px 8px; }
+  .lobby-actions .start { padding: 11px 26px; font-size: 15px; }
+  .event-copy span { display: none; }
+}
+
+/* A phone on its side is wide but short: give the middle more room and keep
+   the loadout to a narrow column. */
+@media (max-height: 480px) {
+  /* a short screen: one compact top bar, then the three columns below it */
+  .lobby-top { padding: 6px 10px; flex-wrap: nowrap; height: 52px; box-sizing: border-box; }
+  .lobby-top .hero-card { padding: 3px 8px 3px 3px; }
+  .hero-avatar { width: 34px; height: 34px; flex: 0 0 34px; font-size: 14px; }
+  .hero-meta span, #btnRename { display: none; }
+  .purse-chip { padding: 4px 8px; font-size: 10px; }
+  .lobby-rail { width: 74px; top: 58px; bottom: 60px; gap: 5px; }
+  .rail-btn { padding: 7px 4px; font-size: 9.5px; }
+  .rail-icon { font-size: 15px; }
+  .rail-sub { display: none; }
+  .lobby-centre { left: 88px; right: 170px; top: 58px; bottom: 56px; }
+  .event-banner { max-width: none; padding: 6px 10px; }
+  .event-copy b { font-size: 12.5px; }
+  .event-copy span { display: none; }
+  .event-days { font-size: 9.5px; padding: 3px 7px; }
+  .gear-rail { width: 158px; top: 58px; gap: 4px; }
+  .gear-rail h2 { display: none; }
+  .gear-slot { padding: 4px 7px; }
+  .gear-icon { width: 22px; height: 22px; }
+  .gear-text b { font-size: 10.5px; }
+  .gear-text small { font-size: 8px; }
+  .lobby-tagline { display: none; }
+  #lobbyFigure { width: 210px; height: 152px; }
+  .lobby-actions .start { padding: 10px 24px; font-size: 15px; }
+  .coop-chip { padding: 7px 9px; font-size: 9px; }
+  .stamp { font-size: 9px; }
+}
+
+@media (max-width: 720px) {
+  .lobby-rail {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 74px;
+    width: auto;
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+  }
+  .rail-btn {
+    flex: 1 0 62px;
+    padding: 8px 4px;
+    font-size: 9.5px;
+  }
+  .rail-icon { font-size: 15px; }
+  .rail-sub { display: none; }
+  .lobby-centre {
+    left: 8px;
+    right: 8px;
+    top: 62px;
+    bottom: 140px;
+  }
+  .gear-rail {
+    right: 8px;
+    left: 8px;
+    top: auto;
+    bottom: 74px;
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    display: none;
+  }
+  .lobby-actions {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    justify-content: flex-end;
+  }
+  .lobby-actions .start { flex: 1; padding: 12px 20px; font-size: 16px; }
+  .coop-chip { padding: 8px 10px; font-size: 10px; }
+  #lobbyFigure { width: 240px; height: 172px; }
+  .event-copy span { display: none; }
 }
 
 /* The lobby sections open here, over the street, instead of navigating away. */

@@ -118,9 +118,14 @@ func newRouter(h *hub, store Store, logger *slog.Logger, origins []string, score
 			send:   make(chan []byte, 16),
 			ip:     clientIP(r),
 			scores: newLimiter(scoresPerMinute, time.Minute),
+			// 30 moves a second is three times what a client sends, so a
+			// honest player never touches it and a flood is cut off.
+			moves:  newLimiter(30, time.Second),
 			store:  store,
 			log:    logger,
 			origin: r.Header.Get("Origin"),
+			id:     newPeerID(),
+			name:   "Wanderer",
 		}
 		h.add(c)
 		go c.writeLoop()
@@ -143,19 +148,27 @@ func newRouter(h *hub, store Store, logger *slog.Logger, origins []string, score
 				db = true
 			}
 		}
+		rooms, players := h.rooms.counts()
 		writeJSON(w, code, map[string]any{
 			"ok":      code == http.StatusOK,
 			"db":      db,
 			"status":  status,
 			"clients": h.count(),
+			"rooms":   rooms,
+			"players": players,
+			"coop":    true,
 		})
 	})
 
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
+		rooms, players := h.rooms.counts()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"server":  "go-realtime",
 			"go":      goVersion(),
 			"clients": h.count(),
+			"rooms":   rooms,
+			"players": players,
+			"coop":    true,
 		})
 	})
 

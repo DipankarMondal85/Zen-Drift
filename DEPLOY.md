@@ -5,7 +5,7 @@ Two pieces, and only the first is required:
 | Piece | Language | Role |
 |---|---|---|
 | backend | Python · FastAPI | serves the game, the REST API, the read cache |
-| realtime gateway | Go | WebSocket: score in, leaderboard out (optional) |
+| realtime gateway | Go | WebSocket: scores, the leaderboard, and co-op rooms (optional) |
 
 ## Vercel (what this repo is set up for)
 
@@ -41,6 +41,51 @@ returning `realtime: true` and the client switches over with no code change.
 The gateway needs the same `DATABASE_URL` as the backend — it writes the scores the backend
 reads.
 
+## Co-op: two to four players in one world
+
+Co-op runs on the same gateway as the leaderboard — one socket per player, no
+extra service. A room holds **four** players; one room is always open, so two
+strangers can find each other without swapping a code.
+
+### What the client does
+
+- The lobby's **Co-op** tab makes a room (a four-letter code), joins a code, or
+  joins the open room.
+- In a run the client sends `move` at **10 Hz**: `x`, `y`, `facing` and `anim`
+  (`idle`, `walk`, `attack`).
+- Other players are drawn with their name above their head and eased between
+  updates, so a 10 Hz feed looks smooth.
+- A dropped socket removes the peer from the room and from the screen.
+- With no gateway configured (`/api/config` → `realtime: false`) every co-op
+  call is a no-op: the game plays exactly as it does alone.
+
+### Deploy the gateway on Render's free tier
+
+Render's free web service is enough; the binary is small and needs no buildpack
+beyond Go. **There is no Dockerfile in this repository and none is needed.**
+
+1. **New → Web Service**, connect this repository.
+2. Runtime **Go**, build command `go build -trimpath -ldflags="-s -w" -o zendrift-realtime ./realtime`,
+   start command `./zendrift-realtime`.
+3. Environment:
+   - `DATABASE_URL` — the same Postgres as the backend.
+   - `ALLOWED_ORIGINS` — `https://zendrift.quarry.dpdns.org,https://noval-network.vercel.app`
+   - `SCORES_PER_MINUTE` — `6` (default).
+4. Deploy, then check `https://<service>.onrender.com/healthz` →
+   `{"ok":true,"db":true,"coop":true}`.
+5. In Vercel set **`WS_PUBLIC_URL=wss://<service>.onrender.com/ws`** and
+   **`REALTIME_ENABLED=true`**, then redeploy. `/api/config` now reports
+   `realtime: true` and the client opens the socket.
+
+`lib/pq` is vendored, so the build needs no module proxy and no `go.sum`.
+
+### Keep it awake
+
+A free Render service sleeps after 15 minutes of quiet. Add the health URL as a
+repository secret named **`WS_HEALTH_URL`** (Settings → Secrets and variables →
+Actions) and `.github/workflows/keepalive.yml` pings it every ten minutes. Until
+that secret exists the workflow does nothing and says so.
+
 ## Everything on one server
 
 ```bash
@@ -70,10 +115,13 @@ the backend. Telegram Mini Apps require HTTPS.
 | `REALTIME_ENABLED` | Vercel | `false` | Set `true` once `WS_PUBLIC_URL` points at a live gateway. |
 | `ALLOWED_ORIGINS` | gateway | `*` | Comma-separated origins allowed to open a socket. Name yours in production. |
 | `SCORES_PER_MINUTE` | gateway | `6` | Scores per socket per minute. |
+| `WS_HEALTH_URL` | GitHub secret | — | The gateway's `/healthz`, pinged every ten minutes by the keep-alive workflow. |
 
 ## Notes
 
-- The `legends` table is created on first use by both services; there is no migration step.
+- The `legends` and `telemetry_daily` tables are created on first use by the backend; there is no migration step.
+- Co-op rooms live in memory on the gateway: restarting it empties them, and the
+  clients simply show nobody else until they rejoin.
 - If the database is down, the API answers **503** in milliseconds (5 s cooldown between
   reconnect attempts) instead of hanging, and recovers on its own when it comes back.
 - The gateway shuts down gracefully on `SIGTERM`; the client reconnects with backoff.

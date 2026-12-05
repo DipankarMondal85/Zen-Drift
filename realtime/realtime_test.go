@@ -509,3 +509,152 @@ func TestLazyStoreHonoursTheCooldown(t *testing.T) {
 		t.Fatalf("connect called %d times inside the cooldown, want 1", attempts)
 	}
 }
+
+/* ----------------------------------------------------------------- co-op */
+
+// roomOf joins with the given payload and returns the room message.
+func roomOf(t *testing.T, socket *testSocket, payload string) ServerMessage {
+	t.Helper()
+	socket.send(t, payload)
+	msg := socket.readMessage(t)
+	if msg.Type != "room" {
+		t.Fatalf("expected a room message, got %q (%s)", msg.Type, msg.Error)
+	}
+	return msg
+}
+
+func TestTwoPlayersShareARoomAndSeeEachOtherMove(t *testing.T) {
+	server, _ := newTestGateway(t, nil)
+	host := dialWS(t, server.URL, "https://zendrift.example")
+	defer host.close()
+	guest := dialWS(t, server.URL, "https://zendrift.example")
+	defer guest.close()
+
+	room := roomOf(t, host, `{"type":"room_create","name":"Kiran"}`)
+	if len(room.Code) != 4 {
+		t.Fatalf("a room code is four characters, got %q", room.Code)
+	}
+	if !room.Host {
+		t.Fatal("the player who made the room is the host")
+	}
+
+	// the guest joins and sees the host
+	joined := roomOf(t, guest, `{"type":"room_join","room":"`+room.Code+`","name":"Mira"}`)
+	if joined.Code != room.Code {
+		t.Fatalf("joined %q, wanted %q", joined.Code, room.Code)
+	}
+	if len(joined.Peers) != 1 || joined.Peers[0].Name != "Kiran" {
+		t.Fatalf("the guest should see the host, got %+v", joined.Peers)
+	}
+	if joined.Host {
+		t.Fatal("the guest is not the host")
+	}
+
+	// the host is told somebody arrived
+	arrival := host.readMessage(t)
+	if arrival.Type != "peer_join" || arrival.Peer == nil || arrival.Peer.Name != "Mira" {
+		t.Fatalf("expected a peer_join for Mira, got %+v", arrival)
+	}
+
+	// a move reaches the other player with its position
+	guest.send(t, `{"type":"move","x":640,"y":480,"facing":"left","anim":"walk"}`)
+	move := host.readMessage(t)
+	if move.Type != "peer_move" {
+		t.Fatalf("expected peer_move, got %q", move.Type)
+	}
+	if move.X != 640 || move.Y != 480 || move.Facing != "left" || move.Anim != "walk" {
+		t.Fatalf("move arrived mangled: %+v", move)
+	}
+	if move.PeerID != arrival.Peer.ID {
+		t.Fatalf("move came from %q, expected %q", move.PeerID, arrival.Peer.ID)
+	}
+
+	// a dropped peer disappears cleanly
+	guest.close()
+	left := host.readMessage(t)
+	if left.Type != "peer_leave" || left.PeerID != arrival.Peer.ID {
+		t.Fatalf("expected peer_leave for %q, got %+v", arrival.Peer.ID, left)
+	}
+}
+
+func TestTheOpenRoomTakesAStranger(t *testing.T) {
+	server, _ := newTestGateway(t, nil)
+	first := dialWS(t, server.URL, "https://zendrift.example")
+	defer first.close()
+	second := dialWS(t, server.URL, "https://zendrift.example")
+	defer second.close()
+
+	a := roomOf(t, first, `{"type":"room_join","name":"A"}`)
+	b := roomOf(t, second, `{"type":"room_join","name":"B"}`)
+	if a.Code != b.Code {
+		t.Fatalf("two players asking for the open room should share one: %q vs %q", a.Code, b.Code)
+	}
+	if len(b.Peers) != 1 {
+		t.Fatalf("the second player should see the first, got %+v", b.Peers)
+	}
+}
+
+func TestARoomHoldsFourAndSaysSo(t *testing.T) {
+	server, _ := newTestGateway(t, nil)
+	host := dialWS(t, server.URL, "https://zendrift.example")
+	defer host.close()
+	code := roomOf(t, host, `{"type":"room_create","name":"host"}`).Code
+
+	for i := 0; i < 3; i++ {
+		sock := dialWS(t, server.URL, "https://zendrift.example")
+		defer sock.close()
+		roomOf(t, sock, `{"type":"room_join","room":"`+code+`","name":"p"}`)
+	}
+
+	fifth := dialWS(t, server.URL, "https://zendrift.example")
+	defer fifth.close()
+	fifth.send(t, `{"type":"room_join","room":"`+code+`","name":"late"}`)
+	msg := fifth.readMessage(t)
+	if msg.Type != "error" || !strings.Contains(msg.Error, "full") {
+		t.Fatalf("the fifth player should be turned away, got %+v", msg)
+	}
+}
+
+func TestJoiningAnUnknownRoomIsAnError(t *testing.T) {
+	server, _ := newTestGateway(t, nil)
+	sock := dialWS(t, server.URL, "https://zendrift.example")
+	defer sock.close()
+
+	sock.send(t, `{"type":"room_join","room":"ZZZZ","name":"x"}`)
+	msg := sock.readMessage(t)
+	if msg.Type != "error" || !strings.Contains(msg.Error, "No room") {
+		t.Fatalf("expected 'No room with that code', got %+v", msg)
+	}
+
+	sock.send(t, `{"type":"room_join","room":"a b!","name":"x"}`)
+	msg = sock.readMessage(t)
+	if msg.Type != "error" {
+		t.Fatalf("a malformed code is refused, got %+v", msg)
+	}
+}
+
+func TestAMoveOutsideARoomIsHarmless(t *testing.T) {
+	server, _ := newTestGateway(t, nil)
+	sock := dialWS(t, server.URL, "https://zendrift.example")
+	defer sock.close()
+
+	sock.send(t, `{"type":"move","x":10,"y":20}`)
+	sock.send(t, `{"type":"ping","t":7}`)
+	msg := sock.readMessage(t)
+	if msg.Type != "pong" || msg.T != 7 {
+		t.Fatalf("a move with no room should be ignored, not answered; got %+v", msg)
+	}
+}
+
+func TestRoomNamesAreTidied(t *testing.T) {
+	if got := cleanPeerName("  Kiran\n\t"); got != "Kiran" {
+		t.Fatalf("cleanPeerName trimmed to %q", got)
+	}
+	if got := cleanPeerName(""); got != "Wanderer" {
+		t.Fatalf("an empty name becomes Wanderer, got %q", got)
+	}
+	long := cleanPeerName(strings.Repeat("x", 40))
+	if len([]rune(long)) != 16 {
+		t.Fatalf("a long name is capped at 16, got %d", len([]rune(long)))
+	}
+}

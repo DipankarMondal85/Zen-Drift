@@ -47,9 +47,11 @@ class DatabaseUnavailable(RuntimeError):
 
 
 MAX_BODY_BYTES = 8 * 1024
+TELEMETRY_MAX_BYTES = 4 * 1024
+TELEMETRY_READS_PER_MINUTE = 30
 TOP_LIMIT = 10
 SERVER_NAME = "python-fastapi"
-VERSION = "2.8.0"
+VERSION = "3.0.0"
 
 # Every deploy gets its own asset URL. Vercel sets the commit; locally fall back
 # to the mtime of the main script so a restart also busts the cache.
@@ -126,6 +128,68 @@ def validate_entry(
     return Entry(html.escape(cleaned), level, run_seconds, kills), ""
 
 
+TELEMETRY_NAME = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
+DEVICE_CLASSES = {"phone", "tablet", "desktop", "laptop", "narrow"}
+TELEMETRY_KEYS = {
+    "features", "sessionSeconds", "ttffMs", "loadFailures", "networkErrors",
+    "deviceClass", "version",
+}
+
+
+def validate_telemetry(payload: Any) -> tuple[list[tuple[str, int]] | None, str]:
+    """Turn one small report into (metric, amount) rows — or say why not.
+
+    Nothing here can identify a person: counts, durations and a device class.
+    """
+    if not isinstance(payload, dict):
+        return None, "Invalid payload structure"
+    if set(payload) - TELEMETRY_KEYS:
+        return None, "Invalid payload structure"
+
+    features = payload.get("features") or {}
+    if not isinstance(features, dict) or len(features) > 24:
+        return None, "Invalid payload structure"
+
+    items: list[tuple[str, int]] = []
+    for name, count in features.items():
+        if not isinstance(name, str) or not TELEMETRY_NAME.match(name):
+            return None, "Invalid payload structure"
+        if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= 100000:
+            return None, "Invalid payload structure"
+        if count:
+            items.append((f"feature:{name}", count))
+
+    def number(key: str, high: int) -> int | None:
+        value = payload.get(key, 0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        if value < 0 or value > high:
+            return None
+        return int(value)
+
+    for key, high in (("sessionSeconds", 86400), ("ttffMs", 120000),
+                      ("loadFailures", 1000), ("networkErrors", 1000)):
+        value = number(key, high)
+        if value is None:
+            return None, "Invalid payload structure"
+        if value:
+            items.append((key, value))
+
+    device = payload.get("deviceClass")
+    if device is not None:
+        if not isinstance(device, str) or device not in DEVICE_CLASSES:
+            return None, "Invalid payload structure"
+        items.append((f"device:{device}", 1))
+
+    version = payload.get("version")
+    if version is not None and (not isinstance(version, str) or len(version) > 16):
+        return None, "Invalid payload structure"
+
+    if len(items) > 32:
+        return None, "Invalid payload structure"
+    return items, ""
+
+
 # --------------------------------------------------------------------------- #
 # Rate limiting — a fixed window per client IP, same shape as the Go limiter.
 # --------------------------------------------------------------------------- #
@@ -196,6 +260,13 @@ class CachedStore:
 
     def store_save(self, player_id: str, state: dict) -> None:
         self.store.store_save(player_id, state)
+
+    # Telemetry is a write, never a read from cache.
+    def bump_telemetry(self, day: Any, items: list[tuple[str, int]]) -> None:
+        self.store.bump_telemetry(day, items)
+
+    def telemetry_summary(self, days: int = 7) -> list[dict]:
+        return self.store.telemetry_summary(days)
 
     def load_profile(self, player_id: str) -> dict | None:
         return self.store.load_profile(player_id)
@@ -268,6 +339,7 @@ def create_app(
     app.state.bot_token = (bot_token or "").strip().strip('"').strip("'").strip()
     app.state.reads = Limiter(read_per_minute, 60.0)
     app.state.writes = Limiter(write_per_minute, 60.0)
+    app.state.telemetry = Limiter(TELEMETRY_READS_PER_MINUTE, 60.0)
 
     def store_of() -> Any:
         return app.state.store
@@ -320,6 +392,8 @@ def create_app(
                 "version": VERSION,
                 "uptime_seconds": round(time.time() - STARTED_AT, 1),
                 "storage": "postgres" if store_of() is not None else "none",
+                "build": BUILD_ID,
+                "telegramVerified": bool(app.state.bot_token),
             }
         )
 
@@ -760,12 +834,59 @@ def create_app(
                 "commit": commit or None,
                 "vercelEnv": os.getenv("VERCEL_ENV") or None,
                 "telegramNames": telegram,
+                "telegramVerified": bool(app.state.bot_token),
                 "botTokenPresent": bool(app.state.bot_token),
                 "botTokenLooksValid": bool(
                     re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", app.state.bot_token or "")
                 ),
             }
         )
+
+    # ---- telemetry ------------------------------------------------------
+    # Counts only. One row per (day, metric); there is no per-player row and
+    # nothing here can be traced back to a person. See SECURITY.md.
+
+    @app.post("/api/telemetry")
+    async def telemetry_ingest(request: Request) -> JSONResponse:
+        if not app.state.telemetry.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        raw = await request.body()
+        if len(raw) > TELEMETRY_MAX_BYTES:
+            return json_error(413, "Telemetry body is too large")
+        try:
+            payload = json.loads(raw or b"{}")
+        except Exception:  # noqa: BLE001 - malformed JSON
+            return json_error(400, "Invalid JSON body")
+        items, problem = validate_telemetry(payload)
+        if items is None:
+            return json_error(400, problem)
+        current = store_of()
+        if current is None:
+            return JSONResponse({"ok": True, "stored": False})
+        try:
+            current.bump_telemetry(datetime.now(timezone.utc).date(), items)
+        except DatabaseUnavailable:
+            return JSONResponse({"ok": True, "stored": False})
+        except Exception:  # noqa: BLE001 - a lost count must not break a page
+            return JSONResponse({"ok": True, "stored": False})
+        return JSONResponse({"ok": True, "stored": True, "metrics": len(items)})
+
+    @app.get("/api/telemetry/summary")
+    def telemetry_summary(request: Request, days: int = 7) -> JSONResponse:
+        if not app.state.reads.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+        wanted = max(1, min(31, days))
+        current = store_of()
+        if current is None:
+            return JSONResponse({"days": wanted, "metrics": [], "totals": {}})
+        try:
+            rows = current.telemetry_summary(wanted)
+        except DatabaseUnavailable:
+            return json_error(503, "Telemetry is unreachable right now")
+        totals: dict[str, int] = {}
+        for row in rows:
+            totals[row["name"]] = totals.get(row["name"], 0) + int(row["total"])
+        return JSONResponse({"days": wanted, "metrics": rows, "totals": totals})
 
     @app.get("/api/{rest:path}")
     def unknown_api(rest: str) -> JSONResponse:

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-2.9.0-ff9a5c" />
+  <img alt="version" src="https://img.shields.io/badge/version-3.0.0-ff9a5c" />
   <img alt="licence" src="https://img.shields.io/badge/licence-MIT-6ee08a" />
   <img alt="python" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" />
   <img alt="go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" />
@@ -43,7 +43,9 @@
 - **Seven regions.** Plains, forest, marsh, ruins, ember, a desert and a cave. One continuous map.
 - **Five monsters.** Slime hops · wolf dashes · archer kites · golem slams · wraith blinks.
 - **Wildlife.** Deer, boar and birds — they graze, they bolt when you get close, they never attack.
-- **A bag.** Blades raise your swing, coats raise your health. Chests and lucky kills drop them; press `I` to wear them.
+- **A loadout.** A weapon in the hand, a second in the bag, a shirt and a pair of pants — four slots, each with its own shape and colour. Chests and lucky kills drop them; press `I` to wear them.
+- **Two to four, together.** A room code (or the open room) puts you in the same world as your friends, with names over their heads. No gateway? The game plays exactly the same alone.
+- **A season that keeps itself.** Every three months the lobby changes event: colours, banner, weather, a companion coat — never a number in the rules.
 - **One boss.** Three phases. The gate opens at level 4.
 - **Real combat.** Sword arcs, dodge i-frames, knockback, damage numbers.
 - **Zero assets.** Every tile and sprite is drawn in code.
@@ -73,22 +75,25 @@ device. Portrait and landscape both work.
 public/                 the game — everything the browser runs
   index.html            page, HUD, screens, metadata
   style.css             layout, controls, landscape rules
-  main.js               boot, input, save, screen flow
+  main.js               boot, input, save, lobby, screen flow
   render.js             canvas renderer, camera, minimap
   live.js               realtime channel (WebSocket, REST fallback)
+  coop.js               rooms: create, join, peers at 10 Hz
   telegram.js           Mini App bridge (haptics, back button, profile)
   engine/world.js       seeded map, regions, collision
+  engine/events.js      the seasonal events, as data
+  engine/items.js       the four equipment slots
   engine/game.js        combat, monster AI, loot, levelling, boss
   og-image.png          link preview
 
 backend/                the API — Python + FastAPI
-  app.py                routes, validation, rate limits, static files
+  app.py                routes, validation, rate limits, telemetry, static files
   db.py                 Postgres pool, queries, lazy reconnect
   main.py               server entrypoint
   tests/                API tests
 
 realtime/               the in-game fast path — Go
-  main.go hub.go ws.go protocol.go store.go limiter.go
+  main.go hub.go ws.go protocol.go store.go limiter.go rooms.go
 
 api/index.py            serverless entrypoint used by Vercel
 test/                   game-engine tests (Node)

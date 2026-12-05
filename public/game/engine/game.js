@@ -11,10 +11,13 @@ import {
   LOOT_TABLE,
   MONSTER_DROPS,
   STARTER,
+  bagBonus,
   equip as equipItem,
   equippedItem,
   grantItem,
   itemById,
+  migrateEquipped,
+  outfitBonus,
   weaponBonus,
 } from './items.js';
 
@@ -136,8 +139,8 @@ export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' 
 
   state.player = {
     gender: gender === 'f' ? 'f' : 'm',
-    inventory: [STARTER.weapon, STARTER.outfit],
-    equipped: { weapon: STARTER.weapon, outfit: STARTER.outfit },
+    inventory: [STARTER.weapon, STARTER.bag, STARTER.shirt, STARTER.pants],
+    equipped: { ...STARTER },
     x: world.start.x,
     y: world.start.y,
     r: PLAYER.r,
@@ -373,7 +376,7 @@ function playerAttack(state) {
     while (delta > Math.PI) delta -= TAU;
     while (delta < -Math.PI) delta += TAU;
     if (Math.abs(delta) > PLAYER.attackArc / 2) continue;
-    damageMonster(state, monster, p.atk + weaponBonus(state) + Math.random() * 3, p.x, p.y);
+    damageMonster(state, monster, p.atk + weaponBonus(state) + bagBonus(state) * 0.5 + Math.random() * 3, p.x, p.y);
   }
 }
 
@@ -423,7 +426,7 @@ export function castSkill(state, id) {
   p.skillCd = p.skillCd || { whirl: 0, nova: 0 };
   p.skillCd[id] = ability.cooldown;
 
-  const power = (p.atk + weaponBonus(state)) * ability.mult;
+  const power = (p.atk + weaponBonus(state) + bagBonus(state) * 0.5) * ability.mult;
   let hits = 0;
 
   if (id === 'whirl' && state.pet) {
@@ -1169,13 +1172,15 @@ export function applySave(state, save) {
   if (state.pet && saved.petHp > 0) state.pet.hp = Math.min(state.pet.maxHp, saved.petHp);
   if (Array.isArray(saved.inventory)) {
     p.inventory = saved.inventory.filter((id) => itemById(id));
-    if (!p.inventory.length) p.inventory = [STARTER.weapon, STARTER.outfit];
+    if (!p.inventory.length) {
+      p.inventory = [STARTER.weapon, STARTER.bag, STARTER.shirt, STARTER.pants];
+    }
   }
-  if (saved.equipped) {
-    p.equipped = {
-      weapon: itemById(saved.equipped.weapon) ? saved.equipped.weapon : STARTER.weapon,
-      outfit: itemById(saved.equipped.outfit) ? saved.equipped.outfit : STARTER.outfit,
-    };
+  // Old saves carried one `outfit`; today the top is a shirt and the legs are
+  // pants. migrateEquipped folds the old name in and fills any missing slot.
+  p.equipped = migrateEquipped(saved.equipped);
+  for (const id of Object.values(p.equipped)) {
+    if (!p.inventory.includes(id)) p.inventory.push(id);
   }
   p.gold = saved.gold ?? 0;
   p.potions = saved.potions ?? 0;
@@ -1189,6 +1194,9 @@ export function applySave(state, save) {
     state.gateOpen = true;
     state.world.gateBlocker.prop.disabled = true;
   }
+  // The HUD reads this: a hero who resumes in the desert must not be told
+  // they are still in Greenreach until they take a step.
+  state.regionName = regionAt(Math.floor(p.x / TILE), Math.floor(p.y / TILE)).name;
   return state;
 }
 

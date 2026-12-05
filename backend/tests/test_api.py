@@ -98,6 +98,19 @@ class FakeStore:
     def store_save(self, player_id, state):
         self.saves[player_id] = state
 
+    def bump_telemetry(self, day, items):
+        if self.fail_on == "telemetry":
+            raise RuntimeError("boom")
+        self.telemetry = getattr(self, "telemetry", {})
+        for name, amount in items:
+            self.telemetry[name] = self.telemetry.get(name, 0) + amount
+
+    def telemetry_summary(self, days=7):
+        return [
+            {"day": "2026-12-05", "name": name, "total": total}
+            for name, total in getattr(self, "telemetry", {}).items()
+        ]
+
 
     def ping(self):
         if self.fail_on == "ping":
@@ -673,3 +686,125 @@ def test_logout_kills_the_session(static_dir):
     assert client.get("/api/auth/me", headers=headers).status_code == 200
     assert client.post("/api/auth/logout", headers=headers).status_code == 200
     assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+# --------------------------------------------------------------------------- #
+# Telemetry: counts, never people.
+# --------------------------------------------------------------------------- #
+
+def test_telemetry_accepts_a_small_report_and_folds_it_in(static_dir):
+    store = FakeStore()
+    client = make_client(store, static_dir)
+    report = {
+        "features": {"run_start": 2, "lobby_store": 1},
+        "sessionSeconds": 93,
+        "ttffMs": 410,
+        "loadFailures": 0,
+        "networkErrors": 1,
+        "deviceClass": "phone",
+        "version": "v3.0.0",
+    }
+    response = client.post("/api/telemetry", json=report)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True and body["stored"] is True
+    assert store.telemetry["feature:run_start"] == 2
+    assert store.telemetry["device:phone"] == 1
+    assert store.telemetry["sessionSeconds"] == 93
+    assert store.telemetry["networkErrors"] == 1
+
+
+def test_telemetry_summary_adds_the_days_up(static_dir):
+    store = FakeStore()
+    client = make_client(store, static_dir)
+    client.post("/api/telemetry", json={"features": {"run_start": 2}, "deviceClass": "desktop"})
+    client.post("/api/telemetry", json={"features": {"run_start": 3}, "deviceClass": "desktop"})
+    summary = client.get("/api/telemetry/summary?days=7").json()
+    assert summary["days"] == 7
+    assert summary["totals"]["feature:run_start"] == 5
+    assert summary["totals"]["device:desktop"] == 2
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"features": {"run_start": -1}},
+        {"features": {"Bad Name": 1}},
+        {"features": {"run_start": True}},
+        {"features": "nope"},
+        {"sessionSeconds": -5},
+        {"sessionSeconds": 10**9},
+        {"deviceClass": "toaster"},
+        {"playerId": "tg:1"},
+        {"features": {f"f{i}": 1 for i in range(30)}},
+    ],
+)
+def test_telemetry_rejects_a_bad_report(static_dir, payload):
+    response = make_client(FakeStore(), static_dir).post("/api/telemetry", json=payload)
+    assert response.status_code == 400
+
+
+def test_telemetry_body_is_capped(static_dir):
+    big = '{"features": {"run_start": 1}, "version": "' + "x" * 5000 + '"}'
+    response = make_client(FakeStore(), static_dir).post(
+        "/api/telemetry", content=big, headers={"content-type": "application/json"}
+    )
+    assert response.status_code == 413
+
+
+def test_telemetry_rate_limit_stops_a_flood(static_dir):
+    client = make_client(FakeStore(), static_dir)
+    codes = [
+        client.post("/api/telemetry", json={"features": {"run_start": 1}}).status_code
+        for _ in range(40)
+    ]
+    assert 429 in codes, "the flood is stopped"
+
+
+def test_version_and_diag_name_the_build_and_the_token(static_dir):
+    client = make_client(FakeStore(), static_dir, bot_token="123456:abcdefghijklmnopqrstuvwx")
+    version = client.get("/api/version").json()
+    assert version["version"] == "3.0.0"
+    assert "build" in version
+    assert version["telegramVerified"] is True
+    diag = client.get("/api/diag").json()
+    assert diag["telegramVerified"] is True
+    assert "botTokenPresent" in diag
+
+
+# --------------------------------------------------------------------------- #
+# LazyStore is a delegator, and nothing else.
+# --------------------------------------------------------------------------- #
+
+def test_lazy_store_delegates_every_method(monkeypatch):
+    from backend import db as dbmod
+
+    calls = []
+
+    class Fake:
+        def __init__(self, dsn, **kwargs):
+            self.dsn = dsn
+
+        def __getattr__(self, name):
+            def record(*args, **kwargs):
+                calls.append((name, args))
+                if name == "telemetry_summary":
+                    return [{"day": "2026-12-05", "name": "x", "total": 1}]
+                if name in ("load_profile", "load_save"):
+                    return {"ok": name}
+                return True
+            return record
+
+    monkeypatch.setattr(dbmod, "PostgresStore", Fake)
+    store = dbmod.LazyStore("postgresql://u@h/db?sslmode=disable", cache_seconds=0)
+
+    assert store.load_profile("dev:1") == {"ok": "load_profile"}
+    assert store.load_save("dev:1") == {"ok": "load_save"}
+    store.bump_telemetry(__import__("datetime").date.today(), [("feature:x", 1)])
+    assert store.telemetry_summary(3)[0]["total"] == 1
+    store.create_profile("dev:1", "Kiran", "m")
+    store.top(5)
+    names = [name for name, _ in calls]
+    assert "bump_telemetry" in names and "telemetry_summary" in names
+    assert not hasattr(dbmod.LazyStore, "_ensure_schema"), "the lazy store must not query by itself"
+    assert not hasattr(dbmod.LazyStore, "_pool")

@@ -1,17 +1,20 @@
 // Zen Drift — boot, input, camera, HUD and screen flow.
 
 import { createGame, step, serialize, revive, equipItemById } from '/game/engine/game.js';
-import { ITEMS, itemById } from '/game/engine/items.js';
+import { ITEMS, STARTER, itemById, SLOT_LABEL, slotOf } from '/game/engine/items.js';
 import { ABILITIES, nightNow, recallToCamp, sleepTillDawn } from '/game/engine/game.js';
 import { PETS } from '/game/engine/pet.js';
+import { THEMES, activeTheme, daysLeftLabel, petSkin, themeSummary } from '/game/engine/events.js';
 import { createRenderer } from '/game/render.js';
 import { telegram } from '/shared/telegram.js';
 import { createLive } from '/game/live.js';
-import { createLogin, isGuest, readSession } from '/login/login.js';
+import { createCoop, peerPosition } from '/game/coop.js';
+import { createLogin, isGuest, readSession, writeSession } from '/login/login.js';
+import { createTelemetry } from '/shared/telemetry.js';
 
-const VERSION = 'v2.9.0';
+const VERSION = 'v3.0.0';
 const ENGINE = 'ZenCore';
-const BUILT = '2026-12-04';
+const BUILT = '2026-12-05';
 const SAVE_KEY = 'zendrift_save_v1';
 const SAVE_BACKUP = 'zendrift_save_backup';
 const OLD_SAVE_KEY = 'emberfall_save_v1'; // carried over from the pre-rename build
@@ -39,7 +42,6 @@ const el = {
   hint: document.getElementById('hint'),
   toasts: document.getElementById('toasts'),
   touch: document.getElementById('touch'),
-  touch: document.getElementById('touch'),
   stick: document.getElementById('stick'),
   knob: document.getElementById('knob'),
   btnAttack: document.getElementById('btnAttack'),
@@ -62,6 +64,8 @@ const el = {
   btnRenameSave: document.getElementById('btnRenameSave'),
   renameStatus: document.getElementById('renameStatus'),
   bagListWeapons: document.getElementById('bagWeapons'),
+  bagListBagWeapons: document.getElementById('bagBagWeapons'),
+  bagListShirts: document.getElementById('bagShirts'),
   bagListOutfits: document.getElementById('bagOutfits'),
   btnBag: document.getElementById('btnBag'),
   btnBagClose: document.getElementById('btnBagClose'),
@@ -72,6 +76,11 @@ const el = {
   saveInfo: document.getElementById('saveInfo'),
   summary: document.getElementById('summary'),
   victoryStatus: document.getElementById('victoryStatus'),
+  newsList: document.getElementById('newsList'),
+  buildId: document.getElementById('buildId'),
+  coopHud: document.getElementById('coopHud'),
+  coopRoom: document.getElementById('coopRoom'),
+  coopPeers: document.getElementById('coopPeers'),
   screens: {
     login: document.getElementById('screenLogin'),
     create: document.getElementById('screenCreate'),
@@ -84,7 +93,16 @@ const el = {
 };
 
 const pageBuild = document.querySelector('meta[name="zendrift-build"]')?.content || 'dev';
-el.build.textContent = `${VERSION} · ${pageBuild}`;
+el.build.textContent = VERSION;
+if (el.buildId) el.buildId.textContent = pageBuild;
+
+/* The event on the calendar right now. Its colours, words and companion skin
+   are the only things a season may change — never a number in the engine. */
+const theme = activeTheme();
+const themeInfo = themeSummary(theme);
+
+const telemetry = createTelemetry({ version: VERSION });
+telemetry.start();
 
 // Inside Telegram the player already has a name — offer it when they create
 // their character. The name input lives on the create screen now.
@@ -94,6 +112,13 @@ const suggestedName =
 if (suggestedName) el.createName.value = suggestedName.slice(0, 16);
 
 let game = null;
+// True while `game` is only the quiet world behind the title screen: it must
+// never be written over a real save.
+let demoWorld = false;
+// Co-op starts switched off: no URL, no socket, every call a no-op. startLive()
+// swaps in a real one when /api/config reports a gateway.
+let coop = createCoop({ url: '' });
+let coopNotice = '';
 let running = false;
 let paused = false;
 let last = 0;
@@ -641,7 +666,7 @@ let pushBusy = false;
  * once more when the player leaves the page.
  */
 function flushSave() {
-  if (!game) return;
+  if (!game || demoWorld) return;
   let snapshot;
   try {
     snapshot = serialize(game);
@@ -706,7 +731,7 @@ async function pullSave() {
 }
 
 function writeSave() {
-  if (!game) return;
+  if (!game || demoWorld) return;
   try {
     const snapshot = serialize(game);
     // stamped, so the newest copy wins when the browser and the server differ
@@ -742,18 +767,8 @@ window.addEventListener('orientationchange', () => setTimeout(orientationWatch, 
 
 /* ------------------------------------------- lobby weather and clock --- */
 
-// The lobby follows the calendar: a season brings its event, its colours and
-// its weather. Winter is Ember Dawn - snow over a cold street.
-const SEASONS = [
-  { id: 'winter', name: 'Ember Dawn', months: [11, 0, 1], particle: 'snow',
-    tint: ['#122238', '#25344f', '#5d6a7d', '#39434f', '#1e232b'], glow: 'rgba(180, 210, 255, 0.22)' },
-  { id: 'spring', name: 'Green Rise', months: [2, 3, 4], particle: 'petal',
-    tint: ['#1d2b3a', '#33455c', '#7a7f6a', '#46523f', '#20261f'], glow: 'rgba(190, 240, 190, 0.22)' },
-  { id: 'summer', name: 'Long Sun', months: [5, 6, 7], particle: 'ember',
-    tint: ['#1b2b45', '#2f4a6b', '#8a7a5c', '#4a4436', '#221f1a'], glow: 'rgba(255, 200, 130, 0.30)' },
-  { id: 'autumn', name: 'Rust Fall', months: [8, 9, 10], particle: 'leaf',
-    tint: ['#201f33', '#3a3348', '#7d5c48', '#43352c', '#211a16'], glow: 'rgba(255, 160, 100, 0.26)' },
-];
+// The lobby follows the calendar: an event brings its colours, its weather and
+// its companion skin. All of that lives in engine/events.js as data.
 
 const DAY_PARTS = [
   { until: 5,  name: 'night', dim: 0.55 },
@@ -764,21 +779,48 @@ const DAY_PARTS = [
   { until: 24, name: 'night', dim: 0.55 },
 ];
 
-function seasonFor(date = new Date()) {
-  const month = date.getMonth();
-  return SEASONS.find((s) => s.months.includes(month)) || SEASONS[0];
-}
-
 function dayPartFor(date = new Date()) {
   const hour = date.getHours() + date.getMinutes() / 60;
   return DAY_PARTS.find((p) => hour < p.until) || DAY_PARTS[0];
 }
 
-/** Paints the sky with the season's colours, dimmed by the hour. */
+/** The event's colours, words and days-left, in one place. */
+function applyTheme() {
+  const root = document.documentElement;
+  root.style.setProperty('--accent', theme.accent);
+  root.style.setProperty('--accent2', theme.accent2);
+  root.style.setProperty('--event-ink', theme.ink);
+
+  const bannerTitle = document.getElementById('eventBannerTitle');
+  const bannerSub = document.getElementById('eventBannerSub');
+  const bannerDays = document.getElementById('eventBannerDays');
+  const banner = document.getElementById('eventBanner');
+  if (bannerTitle) bannerTitle.textContent = themeInfo.banner.title;
+  if (bannerSub) bannerSub.textContent = themeInfo.banner.subtitle;
+  if (bannerDays) bannerDays.textContent = themeInfo.daysLeftLabel;
+  if (banner) banner.dataset.event = theme.id;
+
+  const railDays = document.getElementById('railEventDays');
+  if (railDays) railDays.textContent = `${themeInfo.daysLeft}d`;
+
+  const tagline = document.getElementById('lobbyTagline');
+  if (tagline) tagline.textContent = theme.tagline;
+
+  // the "What's new" board is the event's own list
+  if (el.newsList) {
+    el.newsList.innerHTML = '';
+    for (const line of themeInfo.whatsNew) {
+      const li = document.createElement('li');
+      li.textContent = line;
+      el.newsList.append(li);
+    }
+  }
+}
+
+/** Paints the sky with the event's colours, dimmed by the hour. */
 function applyLobbyMood() {
   const street = document.querySelector('.lobby-street');
   if (!street) return;
-  const season = seasonFor();
   const part = dayPartFor();
   const dim = part.dim;
 
@@ -790,15 +832,12 @@ function applyLobbyMood() {
     return `rgb(${r}, ${g}, ${b})`;
   };
 
-  season.tint.forEach((colour, i) => {
+  theme.tint.forEach((colour, i) => {
     street.style.setProperty(`--sky-${i + 1}`, shade(colour, dim));
   });
-  street.style.setProperty('--sky-glow', season.glow);
+  street.style.setProperty('--sky-glow', theme.glow);
 
-  const seasonTab = document.querySelector('[data-lobby-tab="season"]');
-  if (seasonTab) seasonTab.textContent = season.name;
-
-  startLobbyWeather(season.particle);
+  startLobbyWeather(theme.particle);
 }
 
 /* ---- the weather itself: every flake is its own, so the fall looks uneven -- */
@@ -1010,7 +1049,7 @@ function lobbyData() {
       level: game.player.level || 1,
       kills: game.kills || 0,
       inventory: game.player.inventory || [],
-      equipped: game.player.equipped || {},
+      equipped: { ...STARTER, ...(game.player.equipped || {}) },
       live: true,
     };
   }
@@ -1021,7 +1060,8 @@ function lobbyData() {
     level: player.level || 1,
     kills: (save && save.kills) || 0,
     inventory: player.inventory || [],
-    equipped: player.equipped || {},
+    // a hero with no run yet is still dressed: the starter gear is the floor
+    equipped: { ...STARTER, ...(player.equipped || {}) },
     live: false,
   };
 }
@@ -1057,7 +1097,8 @@ const MISSION_POOL = [
   { id: 'lvl5', label: 'Reach level 5', need: 5, pay: 90, have: (d) => d.level || 1 },
   { id: 'lvl8', label: 'Reach level 8', need: 8, pay: 150, have: (d) => d.level || 1 },
   { id: 'arm', label: 'Hold a weapon in hand', need: 1, pay: 30, have: (d) => (d.equipped && d.equipped.weapon ? 1 : 0) },
-  { id: 'clad', label: 'Wear an outfit', need: 1, pay: 30, have: (d) => (d.equipped && d.equipped.outfit ? 1 : 0) },
+  { id: 'pack', label: 'Fill the bag weapon slot', need: 1, pay: 30, have: (d) => (d.equipped && d.equipped.bag ? 1 : 0) },
+  { id: 'clad', label: 'Wear a shirt and pants', need: 2, pay: 40, have: (d) => (d.equipped && d.equipped.shirt ? 1 : 0) + (d.equipped && d.equipped.pants ? 1 : 0) },
   { id: 'purse', label: 'Save up 200 gold', need: 200, pay: 70, have: (d) => d.gold || 0 },
   { id: 'purse5', label: 'Save up 500 gold', need: 500, pay: 140, have: (d) => d.gold || 0 },
 ];
@@ -1122,7 +1163,7 @@ function renderLobbyPanel(kind) {
       head.textContent = title;
       body.append(head);
       const ul = document.createElement('ul');
-      const ids = data.inventory.filter((id) => itemById(id) && itemById(id).slot === slot);
+      const ids = data.inventory.filter((id) => itemById(id) && itemById(id).slot === slotOf(slot));
       if (!ids.length) {
         const li = document.createElement('li');
         li.className = 'modal-row';
@@ -1136,7 +1177,7 @@ function renderLobbyPanel(kind) {
         li.className = 'modal-row';
         li.innerHTML = `
           <span class="bag-icon">${itemIcon(id)}</span>
-          <div class="grow"><b>${item.name}</b><span>${slot === 'weapon' ? '+' + (item.atk || 0) + ' attack' : '+' + (item.hp || 0) + ' max HP'} · ${item.desc || ''}</span></div>
+          <div class="grow"><b>${item.name}</b><span>${item.slot === 'weapon' || item.slot === 'bag' ? '+' + (item.atk || 0) + ' attack' : '+' + (item.hp || 0) + ' max HP'} · ${item.desc || ''}</span></div>
           <button class="ghost small" type="button" ${on ? 'disabled' : ''}>${on ? 'Equipped' : 'Equip'}</button>`;
         li.querySelector('button').addEventListener('click', () => equipFromLobby(id));
         ul.append(li);
@@ -1144,8 +1185,10 @@ function renderLobbyPanel(kind) {
       body.append(ul);
     };
 
-    list('Weapons', 'weapon');
-    list('Outfits', 'outfit');
+    list(SLOT_LABEL.weapon, 'weapon');
+    list(SLOT_LABEL.bag, 'bag');
+    list(SLOT_LABEL.shirt, 'shirt');
+    list(SLOT_LABEL.pants, 'pants');
 
     const purse = document.createElement('h3');
     purse.textContent = `Gold: ${data.gold} · Level ${data.level}`;
@@ -1210,7 +1253,9 @@ function renderLobbyPanel(kind) {
     body.append(note);
 
     const ul = document.createElement('ul');
-    const owned = new Set((data.inventory || []).concat([data.equipped.weapon, data.equipped.outfit]).filter(Boolean));
+    const owned = new Set(
+      (data.inventory || []).concat(Object.values(data.equipped || {})).filter(Boolean),
+    );
     for (const item of Object.values(ITEMS).filter((i) => i.price > 0 && !owned.has(i.id))) {
       const can = data.gold >= item.price;
       const li = document.createElement('li');
@@ -1250,13 +1295,14 @@ function renderLobbyPanel(kind) {
     body.append(head);
 
     const mins = Math.max(1, Math.round((Date.now() - sessionStart) / 60000));
+    const session = readSession();
     const rows = [
       ['Name', profile?.name || 'Wanderer'],
       ['Level', String(data.level)],
       ['Gold', `${data.gold} 🪙`],
       ['Beasts slain', String(data.kills)],
       ['Playing this sitting', `${Math.floor(mins / 60)}h ${mins % 60}m`],
-      ['Mode', readSession() ? 'signed in' : 'guest (saved in this browser)'],
+      ['Mode', session ? 'signed in' : isGuest() ? 'guest (saved in this browser)' : 'not signed in'],
     ];
     const ul = document.createElement('ul');
     for (const [label, value] of rows) {
@@ -1266,6 +1312,16 @@ function renderLobbyPanel(kind) {
       ul.append(li);
     }
     body.append(ul);
+
+    const signOut = document.createElement('button');
+    signOut.type = 'button';
+    signOut.className = 'ghost wide';
+    signOut.textContent = session ? 'Sign out' : 'Sign in';
+    signOut.addEventListener('click', () => {
+      if (session) signOutAccount();
+      else openDoor();
+    });
+    body.append(signOut);
     return;
   }
 
@@ -1281,7 +1337,7 @@ function renderLobbyPanel(kind) {
       li.className = 'modal-row';
       li.innerHTML = `
         <span class="bag-icon">${petIcon(pet.id)}</span>
-        <div class="grow"><b>${pet.name}</b><span>${pet.hp} HP · ${pet.dmg} damage · ${pet.speed > 40 ? 'quick' : 'steady'}</span></div>
+        <div class="grow"><b>${pet.name}</b><span>${pet.hp} HP · ${pet.damage} damage · ${pet.speed > 120 ? 'quick' : 'steady'}</span></div>
         <button class="ghost small" type="button" ${on ? 'disabled' : ''}>${on ? 'With you' : 'Choose'}</button>`;
       li.querySelector('button').addEventListener('click', () => {
         petChoice = pet.id;
@@ -1296,43 +1352,149 @@ function renderLobbyPanel(kind) {
     return;
   }
 
-  // season
-  const season = seasonFor();
-  const part = dayPartFor();
-  const head = document.createElement('h3');
-  head.textContent = season.name;
-  body.append(head);
+  if (kind === 'events') {
+    const head = document.createElement('h3');
+    head.textContent = themeInfo.banner.title;
+    body.append(head);
 
-  const info = row(`
-    <div class="grow">
-      <b>${season.name} is running</b>
-      <span>Weather: ${season.particle} · right now it is ${part.name} · the street changes with the hour.</span>
-    </div>`);
-  body.append(info);
+    body.append(row(`
+      <div class="grow">
+        <b>${themeInfo.tagline}</b>
+        <span>${themeInfo.starts} → ${themeInfo.ends} · ${themeInfo.daysLeftLabel}</span>
+      </div>`));
 
-  const list = document.createElement('ul');
-  for (const line of [
-    'Every season brings its own colours, weather and companion skin.',
-    'The theme never changes how hard the wilds are.',
-    'Next season starts when the calendar turns.',
-  ]) {
-    const li = document.createElement('li');
-    li.className = 'modal-row';
-    li.innerHTML = `<span>${line}</span>`;
-    list.append(li);
+    const list = document.createElement('ul');
+    for (const line of themeInfo.whatsNew) {
+      const li = document.createElement('li');
+      li.className = 'modal-row';
+      li.innerHTML = `<span>${line}</span>`;
+      list.append(li);
+    }
+    body.append(list);
+
+    // what comes next, so the calendar is never a surprise
+    const next = THEMES[(THEMES.findIndex((t) => t.id === theme.id) + 1) % THEMES.length];
+    const nextNote = document.createElement('p');
+    nextNote.className = 'modal-note';
+    nextNote.textContent = `Next: ${next.name} — ${next.tagline} It switches itself on the first day of its window; nothing to claim, nothing to install.`;
+    body.append(nextNote);
+
+    const fairness = document.createElement('p');
+    fairness.className = 'modal-note';
+    fairness.textContent = 'A season changes colours, words and the companion’s coat. It never changes a number: the wilds hit exactly as hard in every theme.';
+    body.append(fairness);
+    return;
   }
-  body.append(list);
+
+  if (kind === 'coop') {
+    const head = document.createElement('h3');
+    head.textContent = 'Play together';
+    body.append(head);
+
+    const note = document.createElement('p');
+    note.className = 'modal-note';
+    note.textContent = coop.enabled
+      ? 'Two to four heroes, one world. Make a room and share the code, or join the open room.'
+      : 'Co-op needs the realtime gateway, and this deployment has none. The game plays exactly the same alone.';
+    body.append(note);
+
+    if (!coop.enabled) {
+      const solo = document.createElement('p');
+      solo.className = 'modal-note';
+      solo.textContent = 'Nothing is lost: your run, your save and the Hall of Legends all work without it.';
+      body.append(solo);
+      return;
+    }
+
+    if (coop.code) {
+      body.append(row(`
+        <div class="grow"><b>Room ${coop.code}</b><span>${coop.peers().length + 1} of 4 in the world${coop.host ? ' · you are the host' : ''}</span></div>`));
+      const leave = document.createElement('button');
+      leave.type = 'button';
+      leave.className = 'ghost wide';
+      leave.textContent = 'Leave the room';
+      leave.addEventListener('click', () => {
+        coop.leave();
+        paintLobby();
+        renderLobbyPanel('coop');
+      });
+      body.append(leave);
+      return;
+    }
+
+    const make = document.createElement('button');
+    make.type = 'button';
+    make.className = 'primary wide';
+    make.textContent = 'Make a room';
+    make.addEventListener('click', () => {
+      coop.setName(heroName());
+      coop.create();
+      setTimeout(() => { paintLobby(); renderLobbyPanel('coop'); }, 400);
+    });
+    body.append(make);
+
+    const joinRow = row(`
+      <div class="grow"><b>Join a room</b><span>Type the four-letter code a friend gave you.</span></div>`);
+    const input = document.createElement('input');
+    input.maxLength = 6;
+    input.placeholder = 'CODE';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.className = 'coop-code';
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'ghost small';
+    go.textContent = 'Join';
+    go.addEventListener('click', () => {
+      coop.setName(heroName());
+      coop.join(input.value);
+      setTimeout(() => { paintLobby(); renderLobbyPanel('coop'); }, 400);
+    });
+    joinRow.append(input, go);
+    body.append(joinRow);
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'ghost wide';
+    open.textContent = 'Join the open room';
+    open.addEventListener('click', () => {
+      coop.setName(heroName());
+      coop.join('');
+      setTimeout(() => { paintLobby(); renderLobbyPanel('coop'); }, 400);
+    });
+    body.append(open);
+
+    const status = document.createElement('p');
+    status.className = 'modal-note';
+    status.id = 'coopStatus';
+    status.textContent = coopNotice || 'Waiting for a room…';
+    body.append(status);
+    return;
+  }
 }
 
 function openLobbyPanel(kind) {
   const modal = document.getElementById('lobbyModal');
   if (!modal) return;
+  telemetry.feature(`lobby_${kind}`);
   modal.classList.remove('hidden');
   document.querySelectorAll('.modal-tab').forEach((t) => t.classList.toggle('on', t.dataset.panel === kind));
   renderLobbyPanel(kind);
 }
 
 document.getElementById('lobbyAccount')?.addEventListener('click', () => openLobbyPanel('account'));
+document.getElementById('lobbyAccount')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') openLobbyPanel('account');
+});
+
+// The loadout rail: a slot opens the panel that changes it.
+document.querySelectorAll('[data-gear]').forEach((slot) => {
+  slot.addEventListener('click', () => {
+    openLobbyPanel(slot.dataset.gear === 'pet' ? 'pets' : 'bag');
+  });
+});
+
+document.getElementById('btnCoopQuick')?.addEventListener('click', () => openLobbyPanel('coop'));
 
 document.querySelectorAll('.modal-tab').forEach((tab) => {
   tab.addEventListener('click', () => {
@@ -1361,28 +1523,56 @@ function drawLobbyFigure() {
   if (!canvas) return;
   const g = canvas.getContext('2d');
   const female = heroGender() === 'f';
-  const petId = petChoice;
   g.clearRect(0, 0, canvas.width, canvas.height);
 
   const hx = 150, hy = 250;
 
-  // what is in the hand, and what is worn: both come from the save
+  // What is in each slot, straight from the save: the figure wears the loadout.
   const save = readSave();
   const gear = (save && save.player && save.player.equipped) || {};
   const weapon = itemById(gear.weapon) || null;
-  const outfit = itemById(gear.outfit) || null;
+  const bagItem = itemById(gear.bag) || null;
+  const shirt = itemById(gear.shirt || gear.outfit) || null;
+  const pants = itemById(gear.pants) || null;
 
-  const outfitColour = outfit
-    ? ({ cloth_rags: '#7a7466', cloth_leather: '#8a5a3c', cloth_plate: '#8e9bb3' }[outfit.id] || '#e8dcc8')
-    : (female ? '#e8dcc8' : '#3c5b8c');
-
+  const shirtColour = (shirt && shirt.colour) || (female ? '#e8dcc8' : '#3c5b8c');
+  const shirtTrim = female ? '#b3243f' : '#527bb8';
+  const pantsColour = (pants && pants.colour) || '#2c3f5e';
   const cape = female ? '#e2557f' : '#3c5b8c';
-  const body = outfitColour;
-  const trim = female ? '#b3243f' : '#527bb8';
 
   // shadow
   g.fillStyle = 'rgba(0,0,0,0.35)';
   g.beginPath(); g.ellipse(hx, hy + 4, 34, 9, 0, 0, Math.PI * 2); g.fill();
+
+  // the bag weapon rides on the back, behind the cape
+  if (bagItem) {
+    g.save();
+    g.translate(hx, hy - 74);
+    if (bagItem.shape === 'twin') {
+      g.strokeStyle = bagItem.colour;
+      g.lineWidth = 5;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(-30, -22); g.lineTo(24, 14);
+      g.moveTo(30, -22); g.lineTo(-24, 14);
+      g.stroke();
+    } else if (bagItem.shape === 'cleaver') {
+      g.fillStyle = bagItem.colour;
+      g.beginPath();
+      g.moveTo(-28, -20); g.lineTo(12, -30); g.lineTo(20, 2); g.lineTo(-18, 10);
+      g.closePath(); g.fill();
+      g.fillStyle = '#2c2118';
+      g.fillRect(-32, -20, 8, 20);
+    } else {
+      g.strokeStyle = bagItem.colour;
+      g.lineWidth = 5;
+      g.lineCap = 'round';
+      g.beginPath(); g.moveTo(-22, 6); g.lineTo(14, -14); g.stroke();
+      g.fillStyle = '#2c2118';
+      g.fillRect(-28, 4, 8, 8);
+    }
+    g.restore();
+  }
 
   // cape
   g.fillStyle = cape;
@@ -1393,22 +1583,22 @@ function drawLobbyFigure() {
   g.quadraticCurveTo(hx + 36, hy - 26, hx + 22, hy - 92);
   g.closePath(); g.fill();
 
-  // legs + boots
-  g.fillStyle = '#2c3f5e';
+  // legs + boots — the pants have their own colour
+  g.fillStyle = pantsColour;
   g.fillRect(hx - 16, hy - 46, 12, 42);
   g.fillRect(hx + 4, hy - 46, 12, 42);
   g.fillStyle = '#20263a';
   g.fillRect(hx - 19, hy - 12, 16, 12);
   g.fillRect(hx + 2, hy - 12, 16, 12);
 
-  // body
-  g.fillStyle = body;
+  // body: the shirt
+  g.fillStyle = shirtColour;
   g.beginPath(); g.ellipse(hx, hy - 78, 26, 36, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = trim;
+  g.fillStyle = shirtTrim;
   g.beginPath(); g.ellipse(hx - 6, hy - 92, 14, 18, 0, 0, Math.PI * 2); g.fill();
 
   // arms + hands
-  g.fillStyle = trim;
+  g.fillStyle = shirtColour;
   g.beginPath(); g.ellipse(hx - 28, hy - 78, 9, 20, 0.25, 0, Math.PI * 2); g.fill();
   g.beginPath(); g.ellipse(hx + 28, hy - 82, 9, 20, -0.35, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#e7c9a2';
@@ -1424,34 +1614,29 @@ function drawLobbyFigure() {
 
   // what the hero holds: a blade in one hand, a long gun in two
   if (weapon && weapon.kind === 'gun') {
-    const twoHanded = weapon.id !== 'gun_pistol';
-    g.fillStyle = '#2b3140';
-    g.strokeStyle = '#8d99ad';
-    g.lineWidth = 2;
-
+    const twoHanded = weapon.shape !== 'pistol';
     if (twoHanded) {
-      // both hands come together on the weapon
-      g.fillStyle = '#3c5b8c';
+      g.fillStyle = shirtColour;
       g.beginPath(); g.ellipse(hx + 26, hy - 78, 9, 18, -0.5, 0, Math.PI * 2); g.fill();
       g.beginPath(); g.ellipse(hx - 4, hy - 66, 8, 16, 0.9, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#e7c9a2';
       g.beginPath(); g.arc(hx + 30, hy - 58, 6, 0, Math.PI * 2); g.fill();
       g.beginPath(); g.arc(hx + 6, hy - 56, 6, 0, Math.PI * 2); g.fill();
     }
-
     g.save();
     g.translate(hx + 24, hy - 60);
     g.rotate(-0.25);
+    const len = weapon.shape === 'rifle' ? 62 : weapon.shape === 'shotgun' ? 48 : 26;
     g.fillStyle = '#2b3140';
-    const len = weapon.id === 'gun_rifle' ? 62 : weapon.id === 'gun_shotgun' ? 48 : 26;
     g.fillRect(-6, -4, len, 8);                    // barrel
     g.fillRect(-14, -2, 12, 7);                    // stock
     g.fillRect(-2, 4, 7, 10);                      // grip
-    g.strokeStyle = '#8d99ad';
-    g.strokeRect(-6, -4, len, 8);
+    g.fillStyle = weapon.colour || '#8d99ad';
+    g.fillRect(-6, -4, len, 3);
     g.restore();
   } else {
-    g.strokeStyle = '#dfe8f5';
+    const bladeColour = (weapon && weapon.colour) || '#dfe8f5';
+    g.strokeStyle = bladeColour;
     g.lineWidth = 6.5;
     g.lineCap = 'round';
     g.beginPath(); g.moveTo(hx + 40, hy - 70); g.lineTo(hx + 62, hy - 132); g.stroke();
@@ -1460,10 +1645,12 @@ function drawLobbyFigure() {
     g.beginPath(); g.moveTo(hx + 36, hy - 60); g.lineTo(hx + 46, hy - 82); g.stroke();
   }
 
-  // the companion
+  // the companion, in the event's coat
   const fx = 300, fy = 250;
-  const fur = petId === 'pup' ? '#8d99b5' : '#e07a3c';
-  const dark = petId === 'pup' ? '#6b7794' : '#b45f2c';
+  const pet = PETS[petChoice] || PETS.fox;
+  const skin = petSkin(theme, petChoice, { body: pet.colour, trim: pet.trim });
+  const fur = skin.body;
+  const dark = skin.trim;
 
   g.fillStyle = 'rgba(0,0,0,0.32)';
   g.beginPath(); g.ellipse(fx, fy + 4, 30, 8, 0, 0, Math.PI * 2); g.fill();
@@ -1490,7 +1677,7 @@ function drawLobbyFigure() {
   g.moveTo(fx + 36, fy - 86); g.lineTo(fx + 40, fy - 108); g.lineTo(fx + 24, fy - 92);
   g.closePath(); g.fill();
 
-  g.fillStyle = petId === 'pup' ? '#dfe6f2' : '#f6d3a8';
+  g.fillStyle = dark;
   g.beginPath(); g.ellipse(fx + 36, fy - 70, 9, 7, 0, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#2a1a12';
   g.beginPath(); g.arc(fx + 27, fy - 78, 2.6, 0, Math.PI * 2); g.fill();
@@ -1541,6 +1728,42 @@ async function fetchProfile() {
   }
 }
 
+/** The right-hand rail: what is in each slot, with its own icon. */
+function paintGearRail() {
+  const data = lobbyData();
+  const equipped = data.equipped || {};
+  const set = (slot, name, icon) => {
+    const nameEl = document.getElementById(`gearName${slot}`);
+    const iconEl = document.getElementById(`gearIcon${slot}`);
+    if (nameEl) nameEl.textContent = name;
+    if (iconEl) iconEl.innerHTML = icon;
+  };
+  for (const slot of ['weapon', 'bag', 'shirt', 'pants']) {
+    const item = itemById(equipped[slot]);
+    const cap = slot.charAt(0).toUpperCase() + slot.slice(1);
+    set(cap, item ? item.name : 'Empty', item ? itemIcon(item.id) : '—');
+  }
+  const pet = PETS[petChoice] || PETS.fox;
+  const skin = petSkin(theme, petChoice, { body: pet.colour, trim: pet.trim });
+  set(
+    'Pet',
+    pet.name,
+    `<svg viewBox="0 0 32 32" width="26" height="26" fill="none" stroke="${skin.body}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 22c0-6 3-10 8-10s8 4 8 10"/><path d="M11 13l-2-5 5 2"/><path d="M21 13l2-5-5 2"/><path d="M13 26v3M19 26v3"/><circle cx="16" cy="17" r="1"/></svg>`,
+  );
+
+  const coopChip = document.getElementById('btnCoopQuick');
+  if (coopChip) {
+    coopChip.classList.toggle('on', !!coop.code);
+    coopChip.textContent = coop.code ? `Room ${coop.code}` : 'Play with friends';
+  }
+  const railCoop = document.getElementById('railCoop');
+  if (railCoop) railCoop.textContent = coop.code ? coop.code : 'solo';
+  const railDays = document.getElementById('railEventDays');
+  if (railDays) railDays.textContent = `${themeInfo.daysLeft}d`;
+  const railMissions = document.getElementById('railMissionCount');
+  if (railMissions) railMissions.textContent = `${MISSION_POOL.filter((j) => !claimedJobs()[j.id]).length} jobs`;
+}
+
 function paintLobby() {
   const name = heroName();
   el.lobbyName.textContent = name;
@@ -1555,6 +1778,9 @@ function paintLobby() {
   const levelChip = document.getElementById('purseLevel');
   if (goldChip) goldChip.textContent = `🪙 ${gold}`;
   if (levelChip) levelChip.textContent = `LV ${level}`;
+  applyTheme();
+  coop.setName(heroName());
+  paintGearRail();
   drawLobbyFigure();
   applyLobbyMood();
   const canRename = !profile || profile.canRename !== false;
@@ -1594,10 +1820,64 @@ const login = createLogin({
   root: el.screens.login,
   statusEl: document.getElementById('loginStatus'),
   onSignedIn: async (data) => {
+    telemetry.feature(data && data.playerId ? 'account_sign_in' : 'account_guest');
     if (data && data.playerId) await adoptGuestSave(data.playerId);
     bootAccount();
   },
 });
+
+/** Telegram's door: the signed payload the Mini App already carries. */
+async function telegramSignIn() {
+  const status = document.getElementById('loginStatus');
+  const initData = tgInitData();
+  if (!initData) {
+    if (status) status.textContent = 'Open ZenDrift inside Telegram to use this — the button needs Telegram’s signed payload.';
+    return;
+  }
+  try {
+    const res = await fetch('/api/auth/telegram', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: '{}',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.token) throw new Error(data.error || 'Telegram sign-in failed');
+    writeSession({ token: data.token, playerId: data.playerId });
+    telemetry.feature('account_telegram');
+    bootAccount();
+  } catch (err) {
+    if (status) status.textContent = err.message || 'Telegram sign-in failed';
+  }
+}
+
+document.getElementById('btnTelegramLogin')?.addEventListener('click', telegramSignIn);
+
+/** Back to the door, with no account and no guest flag. */
+function openDoor() {
+  writeSession(null);
+  try {
+    localStorage.removeItem('zendrift_guest');
+  } catch {
+    /* private mode */
+  }
+  profile = null;
+  showScreen('login');
+  login.focus();
+}
+
+/** Sign out of the account, keeping the run on this device. */
+function signOutAccount() {
+  writeSession(null);
+  try {
+    localStorage.removeItem('zendrift_guest');
+  } catch {
+    /* private mode */
+  }
+  profile = null;
+  document.getElementById('lobbyModal')?.classList.add('hidden');
+  openDoor();
+  toast('Signed out');
+}
 
 async function bootAccount() {
   // Inside Telegram the signed payload is the identity, so there is no door.
@@ -1619,6 +1899,7 @@ async function bootAccount() {
     return;
   }
   if (remote && remote.exists === false) {
+    showCreateStep(1);
     showScreen('create');
     return;
   }
@@ -1628,6 +1909,7 @@ async function bootAccount() {
     profile = local;
     showLobby();
   } else {
+    showCreateStep(1);
     showScreen('create');
   }
 }
@@ -1729,6 +2011,30 @@ document.querySelectorAll('#createGender .seg-btn').forEach((btn) => {
 });
 
 el.btnCreate.addEventListener('click', createCharacter);
+
+/* The door asks one thing at a time: the name, then the hero. */
+function showCreateStep(step) {
+  const first = document.getElementById('createStepName');
+  const second = document.getElementById('createStepHero');
+  const dot1 = document.getElementById('stepDot1');
+  const dot2 = document.getElementById('stepDot2');
+  first?.classList.toggle('hidden', step !== 1);
+  second?.classList.toggle('hidden', step !== 2);
+  dot1?.classList.toggle('on', step === 1);
+  dot2?.classList.toggle('on', step === 2);
+  el.createStatus.textContent = '';
+}
+
+document.getElementById('btnNameNext')?.addEventListener('click', () => {
+  const name = (el.createName.value || '').trim();
+  if (!name) {
+    el.createStatus.textContent = 'Pick a name first.';
+    return;
+  }
+  showCreateStep(2);
+});
+
+document.getElementById('btnHeroBack')?.addEventListener('click', () => showCreateStep(1));
 el.btnRename.addEventListener('click', () => {
   if (el.btnRename.disabled) return;
   el.renameRow.classList.toggle('hidden');
@@ -1743,6 +2049,7 @@ function startGame(save = null) {
   const seed = save ? save.seed : (Date.now() % 900000) + 1013;
   const savedGender = save && save.player && save.player.gender;
   game = createGame({ seed, save, gender: savedGender || heroGender(), petId: petChoice });
+  demoWorld = false;
   running = true;
   paused = false;
   victorySent = false;
@@ -1756,6 +2063,10 @@ function startGame(save = null) {
   telegram.setBackVisible(true);
   updateHud();
   updateSkillButtons();
+  telemetry.feature('run_start');
+  coop.setName(heroName());
+  coop.connect();
+  updateCoopHud();
   if (save) toast(`Welcome back, ${heroName()}`, 'chest');
   else toast('The Ember Warden stirs in the north-east', 'boss');
   writeSave();
@@ -1811,7 +2122,9 @@ function bagRow(id) {
   const name = document.createElement('b');
   name.textContent = item.name;
   const meta = document.createElement('span');
-  meta.textContent = item.slot === 'weapon' ? `+${item.atk} attack · ${item.desc}` : `+${item.hp} max HP · ${item.desc}`;
+  meta.textContent = item.slot === 'weapon' || item.slot === 'bag'
+    ? `+${item.atk} attack · ${item.desc}`
+    : `+${item.hp} max HP · ${item.desc}`;
   who.append(name, meta);
 
   const btn = document.createElement('button');
@@ -1821,6 +2134,7 @@ function bagRow(id) {
   btn.addEventListener('click', () => {
     const result = equipItemById(game, id);
     if (result.ok) {
+      telemetry.feature('equip_item');
       toast(result.message, 'chest');
       renderBag();
       updateHud();
@@ -1852,14 +2166,18 @@ function renderBag() {
     }
   };
   fill(el.bagListWeapons, 'weapon');
-  fill(el.bagListOutfits, 'outfit');
+  fill(el.bagListBagWeapons, 'bag');
+  fill(el.bagListShirts, 'shirt');
+  fill(el.bagListOutfits, 'pants');
 }
 
 /** Everything for sale, with what it actually does. */
 function renderStore() {
   const list = document.getElementById('bagStore');
   if (!list || !game) return;
-  const owned = new Set((game.player.inventory || []).concat([game.player.equipped?.weapon, game.player.equipped?.outfit]).filter(Boolean));
+  const owned = new Set(
+    (game.player.inventory || []).concat(Object.values(game.player.equipped || {})).filter(Boolean),
+  );
   const forSale = Object.values(ITEMS).filter((item) => item.price > 0 && !owned.has(item.id));
 
   list.innerHTML = '';
@@ -2304,9 +2622,42 @@ function handlePhase() {
 
 /* ------------------------------------------------------------------- loop */
 
+let firstFrameSent = false;
+
+/* A read-only snapshot of the run, for bug reports and the headless tests.
+   It changes nothing and hands out no handle to the game. */
+window.zendriftState = () => ({
+  build: pageBuild,
+  version: VERSION,
+  theme: theme.id,
+  screen: Object.entries(el.screens).find(([, node]) => node && !node.classList.contains('hidden'))?.[0] || null,
+  running,
+  paused,
+  level: game ? game.player.level : null,
+  hp: game ? Math.round(game.player.hp) : null,
+  maxHp: game ? game.player.maxHp : null,
+  gold: game ? game.player.gold : null,
+  kills: game ? game.kills : null,
+  region: game ? game.regionName || null : null,
+  pet: game && game.pet ? { id: game.pet.id, hp: Math.round(game.pet.hp) } : null,
+  equipped: game ? { ...(game.player.equipped || {}) } : null,
+  skills: game ? { ...(game.player.skillCd || {}) } : null,
+  coop: coop
+    ? {
+        enabled: coop.enabled,
+        code: coop.code,
+        peers: coop.peers().map((p) => ({ name: p.name, x: Math.round(p.x), y: Math.round(p.y) })),
+      }
+    : null,
+});
+
 function frame(now) {
   const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
   last = now;
+  if (!firstFrameSent) {
+    firstFrameSent = true;
+    telemetry.firstFrame(performance.now());
+  }
 
   if (game && running && !paused) {
     const kb = keyboardVector();
@@ -2344,10 +2695,18 @@ function frame(now) {
       saveTimer = 0;
       writeSave();
     }
+
+    // Ten moves a second, and only while in a room.
+    if (coop.code) {
+      const moving = Math.abs(mx) + Math.abs(my) > 0.05;
+      const anim = game.player.atkTimer > 0 ? 'attack' : moving ? 'walk' : 'idle';
+      coop.move(game.player.x, game.player.y, game.player.facing.x < 0 ? 'left' : 'right', anim);
+    }
   }
 
   if (game) {
     renderer.draw(game, camera, now);
+    drawPeers(now);
     if (running) {
       updateHud();
       updateSkillButtons();
@@ -2360,7 +2719,12 @@ function frame(now) {
 
 /* ---------------------------------------------------------------- buttons */
 
-document.getElementById('btnNew').addEventListener('click', () => startGame(null));
+/* START carries on: a saved run is resumed, and only a finished one starts
+   fresh. (The victory screen's "Wander again" clears the save.) */
+document.getElementById('btnNew').addEventListener('click', () => {
+  const save = readSave();
+  startGame(save && save.player ? save : null);
+});
 document.getElementById('btnContinue')?.addEventListener('click', () => {
   const save = readSave();
   if (save) startGame(save);
@@ -2496,6 +2860,102 @@ async function startLive() {
     onError: () => {},
   });
   live.connect();
+
+  // The same socket carries rooms: two to four heroes, ten moves a second.
+  coop = createCoop({
+    url: wsUrl,
+    name: heroName(),
+    onRoom: () => {
+      paintGearRail();
+      updateCoopHud();
+    },
+    onPeers: () => updateCoopHud(),
+    onNotice: (text) => {
+      coopNotice = text;
+      toast(text);
+      paintGearRail();
+      updateCoopHud();
+      const panel = document.getElementById('modalBody');
+      if (panel && document.getElementById('coopStatus')) {
+        document.getElementById('coopStatus').textContent = text;
+      }
+    },
+    onError: (text) => {
+      coopNotice = text;
+      toast(text, 'death');
+    },
+  });
+  coop.setName(heroName());
+}
+
+/** The little HUD line that says which room you are in, and with whom. */
+function updateCoopHud() {
+  if (!el.coopHud) return;
+  const on = !!(coop && coop.code);
+  el.coopHud.classList.toggle('hidden', !on || !running);
+  if (!on) return;
+  if (el.coopRoom) el.coopRoom.textContent = `Room ${coop.code}`;
+  const others = coop.peers().map((p) => p.name).filter(Boolean);
+  if (el.coopPeers) {
+    el.coopPeers.textContent = others.length ? others.join(' · ') : 'waiting for friends';
+  }
+}
+
+/** Other heroes, drawn over the world at their interpolated spot. */
+function drawPeers(now) {
+  if (!game || !coop || !coop.code) return;
+  const peers = coop.peers();
+  if (!peers.length) return;
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const peer of peers) {
+    const pos = peerPosition(peer, now);
+    const x = pos.x - camera.x;
+    const y = pos.y - camera.y;
+    if (x < -60 || y < -60 || x > window.innerWidth + 60 || y > window.innerHeight + 60) continue;
+
+    const bob = peer.anim === 'walk' ? Math.sin(now / 90) * 1.6 : 0;
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 10, 11, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // cape, shirt, head — a friend reads as a hero, not a monster
+    ctx.fillStyle = '#2f7a6a';
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y - 6 + bob);
+    ctx.quadraticCurveTo(x - 15, y + 6 + bob, x - 4, y + 10 + bob);
+    ctx.lineTo(x + 4, y + 10 + bob);
+    ctx.quadraticCurveTo(x + 9, y + 2 + bob, x + 8, y - 6 + bob);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#4fb39a';
+    ctx.beginPath();
+    ctx.ellipse(x, y + bob, 8.5, 10.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e7c9a2';
+    ctx.beginPath();
+    ctx.arc(x, y - 12 + bob, 6.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c9d3e0';
+    ctx.beginPath();
+    ctx.arc(x, y - 14 + bob, 6.8, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // the name, with a dark plate so it stays readable on any tile
+    const label = String(peer.name || 'Wanderer').slice(0, 16);
+    ctx.font = '600 11px system-ui, sans-serif';
+    const width = ctx.measureText(label).width;
+    ctx.fillStyle = 'rgba(6, 10, 16, 0.72)';
+    ctx.fillRect(x - width / 2 - 5, y - 38 + bob, width + 10, 15);
+    ctx.fillStyle = '#c8f7e2';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x, y - 30 + bob);
+  }
+  ctx.restore();
 }
 
 // If this page is an older build than the one the server is serving, say so
@@ -2523,8 +2983,10 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) checkBuild();
 });
 
-// A quiet world behind the title screen.
+// A quiet world behind the title screen. It is scenery, not a run: demoWorld
+// keeps it out of the save file.
 game = createGame({ seed: 5150 });
+demoWorld = true;
 camera.x = game.player.x - renderer.size.W / 2;
 camera.y = game.player.y - renderer.size.H / 2;
 

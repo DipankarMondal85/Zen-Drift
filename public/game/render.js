@@ -3,6 +3,8 @@
 
 import { TILE, T, MAP_W, MAP_H } from './engine/world.js';
 import { PLAYER, MONSTERS } from './engine/game.js';
+import { equippedItem } from './engine/items.js';
+import { activeTheme, petSkin } from './engine/events.js';
 
 const PALETTE = {
   [T.WATER]: ['#16375a', '#1a4066'],
@@ -336,8 +338,13 @@ export function createRenderer(canvas) {
     if (x < -40 || y < -40 || x > W + 40 || y > H + 40) return;
 
     const fox = pet.id === 'fox';
-    const body = fox ? '#e07a3c' : '#6c7a8f';
-    const trim = fox ? '#f6d3a8' : '#c8d3e2';
+    // The event gives the companion its coat; the silhouette never changes, so
+    // the theme cannot affect how it fights.
+    const skin = petSkin(activeTheme(), pet.id, fox
+      ? { body: '#e07a3c', trim: '#f6d3a8' }
+      : { body: '#6c7a8f', trim: '#c8d3e2' });
+    const body = skin.body;
+    const trim = skin.trim;
     const bob = Math.sin(now / (fox ? 220 : 320)) * (fox ? 1.2 : 0.8);
 
     if (pet.down > 0) ctx.globalAlpha = 0.35;
@@ -485,12 +492,100 @@ export function createRenderer(canvas) {
     }
   }
 
+  /** The weapon slung in the bag: a shape of its own, behind the hero. */
+  function drawBagWeapon(x, y, item, bob) {
+    if (!item) return;
+    ctx.save();
+    ctx.translate(x, y + bob);
+    if (item.shape === 'twin') {
+      // two short blades crossed behind the shoulders
+      ctx.strokeStyle = item.colour;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-13, -10);
+      ctx.lineTo(10, 6);
+      ctx.moveTo(13, -10);
+      ctx.lineTo(-10, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#3a2b1a';
+      ctx.fillRect(-15, -12, 4, 4);
+      ctx.fillRect(11, -12, 4, 4);
+    } else if (item.shape === 'cleaver') {
+      // a wide blade on the back, flat side out
+      ctx.fillStyle = item.colour;
+      ctx.beginPath();
+      ctx.moveTo(-12, -12);
+      ctx.lineTo(4, -16);
+      ctx.lineTo(8, -2);
+      ctx.lineTo(-8, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#2c2118';
+      ctx.fillRect(-14, -12, 4, 10);
+    } else {
+      // a dirk: short, angled at the hip
+      ctx.strokeStyle = item.colour;
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-9, 2);
+      ctx.lineTo(7, -8);
+      ctx.stroke();
+      ctx.fillStyle = '#2c2118';
+      ctx.fillRect(-12, 1, 4, 4);
+    }
+    ctx.restore();
+  }
+
+  /** The weapon in the hand: blades swing, guns point. */
+  function drawHandWeapon(p, x, y, bob, item, angle) {
+    const colour = (item && item.colour) || '#d9e2ee';
+    const gun = item && item.kind === 'gun';
+    ctx.save();
+    ctx.translate(x, y + bob);
+    ctx.rotate(angle);
+    if (gun) {
+      const len = item.shape === 'rifle' ? 26 : item.shape === 'shotgun' ? 20 : 13;
+      ctx.fillStyle = '#2b3140';
+      ctx.fillRect(7, -2, len, 4);
+      ctx.fillStyle = colour;
+      ctx.fillRect(7, -2, len, 1.6);
+      ctx.fillStyle = '#2b3140';
+      ctx.fillRect(9, 1, 4, 5);
+    } else {
+      const len = item && item.shape === 'blade' ? 15 : 12;
+      ctx.fillStyle = colour;
+      ctx.fillRect(11, -1.6, len, 3.2);
+      ctx.beginPath();
+      ctx.moveTo(11 + len, -2.4);
+      ctx.lineTo(11 + len + 5, 0);
+      ctx.lineTo(11 + len, 2.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#8a6a3a';
+      ctx.fillRect(7, -3.2, 4, 6.4);
+      ctx.fillRect(5, -4.4, 2.5, 8.8);
+    }
+    ctx.restore();
+  }
+
   function drawPlayer(state, cam, now) {
     const p = state.player;
     const x = p.x - cam.x;
     const y = p.y - cam.y;
     const bob = Math.sin(p.walkPhase) * 1.6;
     const blink = p.invuln > 0 && Math.floor(now / 70) % 2 === 0;
+
+    // Every slot has its own colour: shirt, pants and both weapons read apart
+    // at a glance, which is the whole point of splitting the outfit.
+    const shirt = equippedItem(state, 'shirt');
+    const pants = equippedItem(state, 'pants');
+    const bag = equippedItem(state, 'bag');
+    const weapon = equippedItem(state, 'weapon');
+    const shirtColour = p.hurtFlash > 0 ? '#ff8f8f' : (shirt && shirt.colour) || '#3c5b8c';
+    const shirtTrim = shirt && shirt.colour ? '#ffffff' : '#527bb8';
+    const pantsColour = (pants && pants.colour) || '#2c3f5e';
 
     drawShadow(x, y + 10, 12, 5, 0.32);
     ctx.save();
@@ -506,8 +601,11 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
 
+    // the bag weapon rides on the back, behind everything else
+    drawBagWeapon(x, y, bag, bob);
+
     // cape — the hero's colour is the only thing gender changes
-    const capeColor = state.player.gender === 'f' ? '#e2557f' : '#3d6fb5';
+    const capeColor = p.gender === 'f' ? '#e2557f' : '#3d6fb5';
     ctx.fillStyle = p.hurtFlash > 0 ? '#ff8f8f' : capeColor;
     ctx.beginPath();
     ctx.moveTo(x - 8, y - 6 + bob);
@@ -517,12 +615,20 @@ export function createRenderer(canvas) {
     ctx.closePath();
     ctx.fill();
 
-    // body
-    ctx.fillStyle = '#3c5b8c';
+    // legs: the pants are their own shape and their own colour
+    ctx.fillStyle = pantsColour;
+    ctx.fillRect(x - 6, y + 4 + bob, 4.6, 8);
+    ctx.fillRect(x + 1.4, y + 4 + bob, 4.6, 8);
+    ctx.fillStyle = '#20263a';
+    ctx.fillRect(x - 7, y + 11 + bob, 6, 3);
+    ctx.fillRect(x + 1, y + 11 + bob, 6, 3);
+
+    // shirt
+    ctx.fillStyle = shirtColour;
     ctx.beginPath();
     ctx.ellipse(x, y + bob, 9, 11, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#527bb8';
+    ctx.fillStyle = shirtTrim;
     ctx.beginPath();
     ctx.ellipse(x - 2, y - 3 + bob, 5, 6, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -536,31 +642,18 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(x, y - 14 + bob, 7.4, Math.PI, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#c9d3e0';
     ctx.fillRect(x - 1, y - 16 + bob, 2, 6);
     // eyes
     ctx.fillStyle = '#22303f';
     ctx.fillRect(x - 3.4, y - 12 + bob, 2, 2);
     ctx.fillRect(x + 1.4, y - 12 + bob, 2, 2);
 
-    // sword
+    // the weapon in the hand
     const swing = p.atkTimer > 0;
-    const angle = swing ? p.attackAngle - PLAYER.attackArc / 2 + PLAYER.attackArc * (1 - p.atkTimer / PLAYER.attackActive) : Math.atan2(p.facing.y, p.facing.x);
-    ctx.save();
-    ctx.translate(x, y + bob);
-    ctx.rotate(angle);
-    ctx.fillStyle = '#d9e2ee';
-    ctx.fillRect(11, -1.6, 15, 3.2);
-    ctx.beginPath();
-    ctx.moveTo(26, -2.4);
-    ctx.lineTo(31, 0);
-    ctx.lineTo(26, 2.4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#8a6a3a';
-    ctx.fillRect(7, -3.2, 4, 6.4);
-    ctx.fillRect(5, -4.4, 2.5, 8.8);
-    ctx.restore();
+    const angle = swing
+      ? p.attackAngle - PLAYER.attackArc / 2 + PLAYER.attackArc * (1 - p.atkTimer / PLAYER.attackActive)
+      : Math.atan2(p.facing.y, p.facing.x);
+    drawHandWeapon(p, x, y, bob, weapon, angle);
 
     if (swing) {
       const t = p.atkTimer / PLAYER.attackActive;
