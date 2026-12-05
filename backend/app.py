@@ -562,6 +562,7 @@ def create_app(
             return json_error(401, "Wrong email or password")
         return issue_session(current, account["player_id"])
 
+    @app.post("/telegram/webhook")
     @app.post("/api/telegram/webhook")
     async def telegram_webhook(request: Request) -> JSONResponse:
         """Telegram posts every update here: /start gets a Play button."""
