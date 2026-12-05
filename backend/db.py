@@ -12,6 +12,8 @@ import time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import psycopg
+
+from .crypto import open_sealed, seal
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
@@ -265,7 +267,7 @@ class LazyStore:
             row = conn.execute(
                 "SELECT state FROM saves WHERE player_id = %s", (player_id,)
             ).fetchone()
-        return row[0] if row else None
+        return open_sealed(row[0]) if row else None
 
     def store_save(self, player_id: str, state: dict) -> None:
         self._ensure_schema()
@@ -277,7 +279,7 @@ class LazyStore:
                 ON CONFLICT (player_id)
                 DO UPDATE SET state = EXCLUDED.state, updated_at = now()
                 """,
-                (player_id, Jsonb(state)),
+                (player_id, Jsonb(seal(state))),
             )
 
     def top(self, limit: int = 10) -> list[Entry]:
@@ -687,7 +689,7 @@ class PostgresStore:
             row = conn.execute(
                 "SELECT state FROM saves WHERE player_id = %s", (player_id,)
             ).fetchone()
-        return row[0] if row else None
+        return open_sealed(row[0]) if row else None
 
     def store_save(self, player_id: str, state: dict) -> None:
         self._ensure_schema()
@@ -699,7 +701,7 @@ class PostgresStore:
                 ON CONFLICT (player_id)
                 DO UPDATE SET state = EXCLUDED.state, updated_at = now()
                 """,
-                (player_id, Jsonb(state)),
+                (player_id, Jsonb(seal(state))),
             )
 
     def top(self, limit: int = 10) -> list[Entry]:
