@@ -17,6 +17,16 @@ both. Inside Telegram it additionally:
 Outside Telegram every one of those is a silent no-op, so the plain web build is
 unaffected.
 
+## The bot
+
+`@ZenDrift_bot` — the Mini App opens from this bot. Its menu button (and the
+`t.me/ZenDrift_bot/<app>` short link) must point at
+`https://zendrift.quarry.dpdns.org/`.
+
+The bot token belongs in Vercel as `TELEGRAM_BOT_TOKEN`; `/api/diag` reports
+`telegramVerified: true` when the token is present and shaped like a token, and
+`/api/auth/telegram` refuses every request while it is missing.
+
 ## 1. You need an HTTPS URL
 
 Telegram only opens Mini Apps over HTTPS with a valid certificate. Your Vercel domain
