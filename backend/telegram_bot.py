@@ -1,0 +1,89 @@
+"""The bot side of ZenDrift.
+
+Telegram sends every update to one webhook URL. This module answers the two
+things a player actually does in a chat: say hello, and ask how to play.
+
+The reply carries a web_app button, so the game opens inside Telegram rather
+than in a browser tab - that is the difference between a Mini App and a link.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import urllib.error
+import urllib.request
+
+log = logging.getLogger("zendrift.bot")
+
+API = "https://api.telegram.org/bot{token}/{method}"
+
+WELCOME = (
+    "ZenDrift is an open-world action RPG that runs in Telegram.\n\n"
+    "Tap Play to enter the wilds. No download, no sign-up - your Telegram "
+    "account is your account."
+)
+
+HELP = (
+    "What you can do here:\n"
+    "Play - open the game\n"
+    "Whistle in the game calls your companion\n"
+    "Camp takes you home, and night is when the wilds bite hardest"
+)
+
+
+def _call(token: str, method: str, payload: dict, timeout: float = 6.0) -> bool:
+    """One Bot API call. A failure is logged, never raised: a webhook must answer."""
+    body = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(
+        API.format(token=token, method=method),
+        data=body,
+        headers={"content-type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return 200 <= response.status < 300
+    except urllib.error.HTTPError as exc:  # a bad token, a blocked chat
+        log.warning("telegram %s failed: %s", method, exc.code)
+        return False
+    except Exception as exc:  # noqa: BLE001 - the webhook must still answer 200
+        log.warning("telegram %s failed: %s", method, exc)
+        return False
+
+
+def _play_keyboard(game_url: str) -> dict:
+    return {
+        "inline_keyboard": [[{"text": "▶ Play ZenDrift", "web_app": {"url": game_url}}]]
+    }
+
+
+def handle_update(update: dict, token: str, game_url: str) -> dict:
+    """Answer one update. Returns a small dict for the webhook's own reply."""
+    message = update.get("message") or update.get("edited_message") or {}
+    text = (message.get("text") or "").strip()
+    chat = (message.get("chat") or {}).get("id")
+
+    if not chat:
+        return {"ok": True, "handled": False}
+
+    lowered = text.lower()
+    if lowered.startswith("/start"):
+        _call(token, "sendMessage", {
+            "chat_id": chat,
+            "text": WELCOME,
+            "reply_markup": _play_keyboard(game_url),
+        })
+        return {"ok": True, "handled": True, "reply": "welcome"}
+
+    if lowered.startswith("/help") or lowered in ("help", "how", "?"):
+        _call(token, "sendMessage", {"chat_id": chat, "text": HELP})
+        return {"ok": True, "handled": True, "reply": "help"}
+
+    # anything else gets the door, not silence
+    _call(token, "sendMessage", {
+        "chat_id": chat,
+        "text": "Tap Play to open the game.",
+        "reply_markup": _play_keyboard(game_url),
+    })
+    return {"ok": True, "handled": True, "reply": "nudge"}

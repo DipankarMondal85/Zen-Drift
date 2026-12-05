@@ -37,6 +37,7 @@ from .auth import (
     token_digest,
     verify_password,
 )
+from .telegram_bot import handle_update
 from .telegram import InitDataError, player_id_from
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
@@ -560,6 +561,32 @@ def create_app(
         if not account or not account.get("password_hash") or not verify_password(password, account["password_hash"]):
             return json_error(401, "Wrong email or password")
         return issue_session(current, account["player_id"])
+
+    @app.post("/api/telegram/webhook")
+    async def telegram_webhook(request: Request) -> JSONResponse:
+        """Telegram posts every update here: /start gets a Play button."""
+        if not app.state.bot_token:
+            return json_error(503, "The bot is not configured")
+
+        # Telegram repeats the secret we set with the webhook; if one is
+        # configured, anything without it is not Telegram.
+        expected = (os.environ.get("TELEGRAM_WEBHOOK_SECRET") or "").strip()
+        if expected:
+            sent = request.headers.get("x-telegram-bot-api-secret-token", "")
+            if not secrets.compare_digest(sent, expected):
+                return json_error(401, "Not from Telegram")
+
+        try:
+            update = await request.json()
+        except Exception:  # noqa: BLE001 - a malformed body must not 500
+            return JSONResponse({"ok": True, "handled": False})
+
+        game_url = (os.environ.get("PUBLIC_GAME_URL") or "https://zendrift.quarry.dpdns.org/").strip()
+        try:
+            result = handle_update(update, app.state.bot_token, game_url)
+        except Exception:  # noqa: BLE001 - the webhook always answers
+            return JSONResponse({"ok": True, "handled": False})
+        return JSONResponse(result)
 
     @app.post("/api/auth/telegram")
     def telegram_login(request: Request) -> JSONResponse:
