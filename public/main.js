@@ -520,6 +520,11 @@ bindButton('btnHeal', 'heal');
 /* ---------------------------------------------------------------- screens */
 
 function showScreen(name) {
+  // Nothing may appear over the splash: the branding comes first.
+  if (!splashDone) {
+    pendingScreen = name;
+    return;
+  }
   if (name !== 'title') stopLobbyWeather();
   // Moving buttons is a lobby job: a fight needs the thumbs, not a menu.
   el.btnLayout?.classList.toggle('hidden', name !== 'title');
@@ -875,6 +880,63 @@ function stopLobbyWeather() {
   weatherFrame = 0;
   weatherKind = null;
 }
+
+/* ---------------------------------------------------------------- splash --- */
+
+/* Riftline Studios, then ZenDrift, then loading. The game stays hidden until
+   the animations are done, and if the boot has not finished by the time they
+   are, the splash says so instead of opening a half-built screen. */
+let appReady = false;
+let splashDone = true;   // the splash is off for now, so nothing is held back
+let pendingScreen = null;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function runSplash() {
+  const el = document.getElementById('splash');
+  if (!el) return;
+
+  const show = (n) => el.querySelectorAll('.splash-stage').forEach((s) => {
+    s.classList.toggle('on', s.dataset.stage === String(n));
+  });
+  const bar = document.getElementById('splashBar');
+  const note = document.getElementById('splashNote');
+  const retry = document.getElementById('btnSplashRetry');
+
+  show(1);
+  await wait(1400);
+  show(2);
+  await wait(1400);
+  show(3);
+
+  const started = Date.now();
+  const LIMIT = 12000;
+  while (!appReady && Date.now() - started < LIMIT) {
+    if (bar) bar.style.width = Math.min(94, 8 + ((Date.now() - started) / LIMIT) * 88).toFixed(1) + '%';
+    await wait(120);
+  }
+
+  if (!appReady) {
+    if (note) note.textContent = 'Time is up — the game did not finish loading.';
+    retry?.classList.remove('hidden');
+    splashDone = true;          // the retry button is the only way on
+    return;
+  }
+
+  if (bar) bar.style.width = '100%';
+  await wait(240);
+  el.classList.add('done');
+  splashDone = true;
+  setTimeout(() => el.remove(), 500);
+
+  if (pendingScreen) {
+    const next = pendingScreen;
+    pendingScreen = null;
+    showScreen(next);
+  }
+}
+
+document.getElementById('btnSplashRetry')?.addEventListener('click', () => location.reload());
 
 /* --------------------------------------------- the lobby sections popup --- */
 
@@ -1284,6 +1346,7 @@ async function bootAccount() {
   if (!inTelegram && !session && !isGuest()) {
     showScreen('login');
     login.focus();
+    appReady = true;
     return;
   }
 
@@ -2072,6 +2135,7 @@ telegram.init({
   onResize: () => refreshLayout(),
 });
 telegram.setBackVisible(false);
+// runSplash();  // built, but the timing is not right yet - see the note in the commit
 bootAccount();
 checkBuild();
 
