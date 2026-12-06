@@ -2002,3 +2002,13 @@ kbd {
   flex-direction: column;
   gap: 6px;
 }
+
+/* the marks read as app icons, sitting at the top of the screen */
+.splash-icon,
+.splash-stage .splash-mark {
+  width: 76px;
+  height: 76px;
+  border-radius: 18px;
+  align-self: center;
+}
+.splash-stage[data-stage="2"] .splash-mark { width: 84px; height: 84px; border-radius: 20px; }
