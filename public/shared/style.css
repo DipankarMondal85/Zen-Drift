@@ -1501,7 +1501,7 @@ kbd {
 /* ---- START, bottom right ---------------------------------------------- */
 .lobby-actions {
   position: absolute;
-  right: 16px;
+  left: 16px;      /* Kiran asked for START on the left */
   bottom: 16px;
   display: flex;
   align-items: center;
@@ -1708,7 +1708,7 @@ kbd {
     display: none;
   }
   .lobby-actions {
-    right: 8px;
+    left: 8px;
     bottom: 8px;
     left: 8px;
     justify-content: flex-end;
@@ -2017,3 +2017,16 @@ kbd {
 .google-door-button:hover { background: #f4f6fb; }
 .google-door-button .g-logo { flex: none; }
 
+/* the account row: a face, how the account is bound, and its id */
+.acct-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  vertical-align: -5px;
+}
+.acct-avatar svg { display: block; }
+.acct-dot { font: 700 12px/1 system-ui, sans-serif; color: #cdd8ea; }

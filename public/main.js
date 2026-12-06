@@ -1256,13 +1256,6 @@ function renderLobbyPanel(kind) {
     }
     body.append(ul);
 
-    const paid = Object.keys(claimed).length;
-    const note = document.createElement('p');
-    note.className = 'modal-note';
-    note.textContent = paid
-      ? `${paid} job${paid === 1 ? '' : 's'} paid out today. A job pays once, then it is gone.`
-      : 'A job pays once. When you claim it, a new one takes its place.';
-    body.append(note);
     return;
   }
 
@@ -1353,10 +1346,22 @@ function renderLobbyPanel(kind) {
     const session = readSession();
     const tgName = telegram.user()?.name;
     const rows = [
-      ['Signed in as', session
-        ? (tgName ? `${tgName} (Telegram)` : session.playerId)
-        : (isGuest() ? 'guest - saved in this browser' : 'not signed in')],
-      ['Account id', session ? session.playerId : (playerId() || '-')],
+      ['Account', (() => {
+        const id = session ? session.playerId : (playerId() || '');
+        const how = id.startsWith('g:') ? 'Google'
+          : id.startsWith('tg:') ? 'Telegram'
+          : id.startsWith('acc:') ? 'Email'
+          : 'Guest';
+        const mark = how === 'Google'
+          ? '<svg viewBox="0 0 48 48" width="16" height="16" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.6 30.2 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.8 6.1C12.3 13.4 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9.1h12.4c-.5 2.9-2.1 5.3-4.5 6.9l7.6 5.9c4.4-4.1 6.6-10.1 6.6-17.3z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.6-5.9c-2.1 1.4-4.8 2.3-7.6 2.3-6.4 0-11.7-3.9-13.6-9.3l-7.8 6.1C6.5 42.6 14.6 48 24 48z"/></svg>'
+          : how === 'Telegram'
+            ? '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#26A5E4" d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24zm5.6 8.2-1.9 8.8c-.1.6-.5.8-1 .5l-2.8-2-1.3 1.3c-.2.2-.3.3-.6.3l.2-3 5.4-4.9c.2-.2 0-.3-.3-.1l-6.7 4.2-2.9-.9c-.6-.2-.6-.6.1-.9l11.3-4.4c.5-.2 1 .1.8.9z"/></svg>'
+            : how === 'Email'
+              ? '<span class="acct-dot" aria-hidden="true">@</span>'
+              : '<span class="acct-dot" aria-hidden="true">◇</span>';
+        return `<span class="acct-avatar" aria-hidden="true">${mark}</span> Bound with ${how}`;
+      })()],
+      ['ID', (session ? session.playerId : (playerId() || '-'))],
       ['Name', profile?.name || 'Wanderer'],
       ['Level', String(data.level)],
       ['Gold', `${data.gold} 🪙`],
@@ -2240,7 +2245,10 @@ el.btnRenameSave.addEventListener('click', saveRename);
 function startGame(save = null) {
   const seed = save ? save.seed : (Date.now() % 900000) + 1013;
   const savedGender = save && save.player && save.player.gender;
-  game = createGame({ seed, save, gender: savedGender || heroGender(), petId: petChoice });
+  // the pet standing in the lobby is the pet that walks into the run
+  const chosenPet = (save && save.petId) || petChoice;
+  if (save && !save.petId) { save.petId = chosenPet; writeSave(); }
+  game = createGame({ seed, save, gender: savedGender || heroGender(), petId: chosenPet });
   demoWorld = false;
   running = true;
   paused = false;
