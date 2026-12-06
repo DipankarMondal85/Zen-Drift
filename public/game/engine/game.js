@@ -102,7 +102,7 @@ export function xpForLevel(level) {
 
 export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' } = {}) {
   const world = generateWorld(seed);
-  const spawnPoint = pickSpawn(world);
+  const spawnPoint = pickSpawn(world, seed);
   const state = {
     seed,
     world,
@@ -198,11 +198,16 @@ export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' 
 }
 
 /** Somewhere open to wake up, never the same place twice. */
-function pickSpawn(world) {
+function pickSpawn(world, seed = 1) {
   const arena = world.arena;
+  let state = (seed * 2654435761) % 4294967296 || 1;
+  const next = () => {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    const x = 4 + Math.random() * (MAP_W - 8);
-    const y = 4 + Math.random() * (MAP_H - 8);
+    const x = 4 + next() * (MAP_W - 8);
+    const y = 4 + next() * (MAP_H - 8);
     if (Math.hypot(x - arena.cx, y - arena.cy) < arena.r + 8) continue;
     const spot = findOpenSpot(world, x * TILE, y * TILE, 14);
     if (!spot || !spot.x || !spot.y) continue;

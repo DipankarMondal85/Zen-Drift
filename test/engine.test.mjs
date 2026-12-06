@@ -293,8 +293,19 @@ test('the hero dies at zero HP and can be revived', () => {
 
 /* --------------------------------------------------------------------- AI */
 
+/** Park the hero on the world's own start tile: open ground, whatever the seed. */
+function atStart(state) {
+  state.player.x = state.world.start.x;
+  state.player.y = state.world.start.y;
+  if (state.pet) {
+    state.pet.x = state.world.start.x - 34;
+    state.pet.y = state.world.start.y + 6;
+  }
+  return state;
+}
+
 test('a slime closes in on a nearby hero', () => {
-  const state = createGame({ seed: 19 });
+  const state = atStart(createGame({ seed: 19 }));
   const p = state.player;
   const monster = placeMonster(state, 'slime', p.x + 150, p.y);
   const startDistance = Math.hypot(monster.x - p.x, monster.y - p.y);
@@ -314,7 +325,7 @@ test('an idle monster far away stays put', () => {
 });
 
 test('a bone archer shoots an arrow that can hurt the hero', () => {
-  const state = createGame({ seed: 21 });
+  const state = atStart(createGame({ seed: 21 }));
   const p = state.player;
   placeMonster(state, 'skeleton', p.x + 240, p.y);
 
@@ -747,7 +758,7 @@ test('nova waits for level 5', () => {
 /* ------------------------------------------------------- companion + heals */
 
 test('a companion walks with the hero', () => {
-  const state = createGame({ seed: 21 });
+  const state = atStart(createGame({ seed: 21 }));
   const pet = state.pet;
   assert.ok(pet, 'a pet exists');
   assert.equal(pet.hp, pet.maxHp);
