@@ -102,7 +102,7 @@ export function xpForLevel(level) {
 
 export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' } = {}) {
   const world = generateWorld(seed);
-  const spawnPoint = { x: world.start.x, y: world.start.y };
+  const spawnPoint = pickSpawn(world);
   const state = {
     seed,
     world,
@@ -191,7 +191,9 @@ export function createGame({ seed = 1, save = null, gender = 'm', petId = 'fox' 
   if (save) applySave(state, save);
 
   // the companion arrives beside wherever the hero actually is
-  state.pet = makePet(save?.petId || petId, state.player.x - 34, state.player.y + 6);
+  const petSpot = findOpenSpot(world, state.player.x - 34, state.player.y + 6, 12)
+    || { x: state.player.x - 34, y: state.player.y + 6 };
+  state.pet = makePet(save?.petId || petId, petSpot.x, petSpot.y);
   return state;
 }
 
@@ -210,11 +212,13 @@ function pickSpawn(world) {
     let open = 0;
     for (let i = 0; i < 8; i += 1) {
       const angle = (i / 8) * Math.PI * 2;
-      const px = spot.x + Math.cos(angle) * 220;
-      const py = spot.y + Math.sin(angle) * 220;
-      if (!circleBlocked(world, px, py, 10)) open += 1;
+      for (const reach of [120, 240]) {
+        const px = spot.x + Math.cos(angle) * reach;
+        const py = spot.y + Math.sin(angle) * reach;
+        if (!circleBlocked(world, px, py, 12)) open += 1;
+      }
     }
-    if (open >= 6) return spot;
+    if (open >= 14) return spot;       // 16 samples: a clearing, not a corridor
   }
   return { x: world.start.x, y: world.start.y };
 }
