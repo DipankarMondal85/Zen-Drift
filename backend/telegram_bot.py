@@ -25,25 +25,23 @@ LAST_OK: bool | None = None
 API = "https://api.telegram.org/bot{token}/{method}"
 
 WELCOME = (
-    "Welcome to ZenDrift.\n\n"
-    "It is an open-world action RPG: seven regions, wildlife, a bag of gear, a "
-    "companion that fights beside you, and the Ember Warden waiting in the "
-    "north-east.\n\n"
-    "There is nothing to download and no sign-up - your Telegram account is "
-    "your account, and your hero is saved as you play.\n\n"
-    "Open the game here: {url}\n\n"
-    "Inside a run: Whistle calls your companion, Camp takes you home, and night "
-    "is when the wilds bite hardest - sleep it off if you need to.\n\n"
-    "Send /help any time."
+    "Hi {name} — you're in.\n\n"
+    "Sign in with one tap:\n"
+    "open the game, tap Continue as {name}.\n\n"
+    "{url}\n\n"
+    "Whistle calls your pet. Camp takes you home.\n"
+    "Night hits harder — sleep it off."
 )
 
 HELP = (
-    "What you can do here:\n"
-    "/start - how the game works and where to open it\n"
-    "/help - this message\n\n"
-    "In the game: Whistle calls your companion, Camp takes you home, and night "
-    "is when the wilds bite hardest."
+    "Three things:\n"
+    "Move — joystick, left thumb\n"
+    "Attack — right button\n"
+    "Whistle — calls your pet\n\n"
+    "/start — the way in"
 )
+
+CLIP_CAPTION = "How it plays: move, swing, whistle."
 
 
 def _call(token: str, method: str, payload: dict, timeout: float = 3.5) -> bool:
@@ -95,10 +93,19 @@ def handle_update(update: dict, token: str, game_url: str) -> dict:
         return {"ok": True, "handled": False}
 
     lowered = text.lower()
+    sender = (message.get("from") or {})
+    name = (sender.get("first_name") or sender.get("username") or "wanderer").strip()[:24]
+
     if lowered.startswith("/start"):
         _send(token, {
             "chat_id": chat,
-            "text": WELCOME.format(url=game_url),
+            "text": WELCOME.format(name=name, url=game_url),
+        })
+        # the clip does the explaining the words cannot
+        _call(token, "sendAnimation", {
+            "chat_id": chat,
+            "animation": f"{game_url.rstrip('/')}/gameplay.gif",
+            "caption": CLIP_CAPTION,
         })
         return {"ok": True, "handled": True, "reply": "welcome"}
 
@@ -109,6 +116,6 @@ def handle_update(update: dict, token: str, game_url: str) -> dict:
     # anything else gets the door in words, not silence
     _send(token, {
         "chat_id": chat,
-        "text": f"ZenDrift is a free browser game: {game_url}\nSend /start for how it works.",
+        "text": f"ZenDrift — free, no download.\n{game_url}\n\nSend /start.",
     })
     return {"ok": True, "handled": True, "reply": "nudge"}
