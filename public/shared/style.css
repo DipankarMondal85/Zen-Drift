@@ -1996,3 +1996,32 @@ kbd {
   align-self: center;
 }
 .splash-stage[data-stage="2"] .splash-mark { width: 84px; height: 84px; border-radius: 20px; }
+
+/* the Google door: a plain link, styled like the other door */
+.google-door-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef3fb;
+  font: 600 15px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+}
+.google-door-button:hover { background: rgba(255, 255, 255, 0.11); }
+.google-door-button .g-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  color: #4285f4;
+  font: 700 14px/1 system-ui, sans-serif;
+}

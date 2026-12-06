@@ -48,3 +48,28 @@ def test_a_token_without_a_subject_is_refused(monkeypatch):
 def test_an_empty_token_is_refused():
     with pytest.raises(ga.GoogleAuthError):
         asyncio.run(ga.google_claims("", CLIENT))
+
+
+def test_the_exchange_rejects_an_empty_code():
+    with pytest.raises(ga.GoogleAuthError):
+        asyncio.run(ga.google_exchange("", CLIENT, "secret", "https://x/cb"))
+
+
+def test_the_exchange_checks_the_audience(monkeypatch):
+    monkeypatch.setattr(ga, "_exchange", lambda *a, **k: {"id_token": "t"})
+    monkeypatch.setattr(ga, "_fetch", lambda *a, **k: claims(aud="another-app"))
+    with pytest.raises(ga.GoogleAuthError):
+        asyncio.run(ga.google_exchange("code", CLIENT, "secret", "https://x/cb"))
+
+
+def test_the_exchange_returns_claims_for_a_good_code(monkeypatch):
+    monkeypatch.setattr(ga, "_exchange", lambda *a, **k: {"id_token": "t"})
+    monkeypatch.setattr(ga, "_fetch", lambda *a, **k: claims())
+    got = asyncio.run(ga.google_exchange("code", CLIENT, "secret", "https://x/cb"))
+    assert got["sub"] == "1077"
+
+
+def test_the_exchange_refuses_a_missing_identity(monkeypatch):
+    monkeypatch.setattr(ga, "_exchange", lambda *a, **k: {"access_token": "a"})
+    with pytest.raises(ga.GoogleAuthError):
+        asyncio.run(ga.google_exchange("code", CLIENT, "secret", "https://x/cb"))

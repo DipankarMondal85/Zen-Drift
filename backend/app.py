@@ -37,12 +37,14 @@ from .auth import (
     token_digest,
     verify_password,
 )
-from .google_auth import GoogleAuthError, google_claims
+from .google_auth import GoogleAuthError, google_claims, google_exchange
 from .telegram_bot import handle_update
 from .telegram import InitDataError, player_id_from, sign, verify_login_widget
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
+from urllib.parse import quote, urlencode
 
 class DatabaseUnavailable(RuntimeError):
     """The database cannot be reached right now — a 503, not a bug."""
@@ -316,6 +318,14 @@ def client_ip(request: Request) -> str:
 # --------------------------------------------------------------------------- #
 # App
 # --------------------------------------------------------------------------- #
+
+def google_redirect_uri(request: Any) -> str:
+    """The exact URL Google must return to - it must match the console byte for byte."""
+    base = (os.getenv("PUBLIC_GAME_URL") or "").strip().rstrip("/")
+    if not base:
+        base = str(request.base_url).rstrip("/")
+    return f"{base}/api/auth/google/callback"
+
 
 def bot_username(token: str) -> str | None:
     """Which bot this token belongs to, so a wrong token is visible at a glance."""
@@ -750,6 +760,54 @@ def create_app(
         # never shows a stale failure next to a working sign-in
         app.state.last_init = None
         return issue_session(current, player_id)
+
+    @app.get("/api/auth/google/start")
+    def google_start(request: Request) -> Any:
+        """The plain-link door: no third-party script, so nothing can block it."""
+        client_id = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
+        if not client_id:
+            return json_error(503, "Google sign-in is not configured")
+        redirect = google_redirect_uri(request)
+        query = urlencode({
+            "client_id": client_id,
+            "redirect_uri": redirect,
+            "response_type": "code",
+            "scope": "openid email profile",
+            "access_type": "online",
+            "prompt": "select_account",
+        })
+        return RedirectResponse(f"https://accounts.google.com/o/oauth2/v2/auth?{query}", status_code=302)
+
+    @app.get("/api/auth/google/callback")
+    async def google_callback(request: Request) -> Any:
+        """Google sends the player back here with a code; it becomes a session."""
+        current = store_of()
+        client_id = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
+        secret = (os.getenv("GOOGLE_CLIENT_SECRET") or "").strip()
+        if current is None or not client_id or not secret:
+            return json_error(503, "Google sign-in is not configured")
+
+        code = request.query_params.get("code") or ""
+        if not code:
+            return RedirectResponse("/?google_error=cancelled", status_code=302)
+
+        try:
+            claims = await google_exchange(code, client_id, secret, google_redirect_uri(request))
+        except GoogleAuthError as exc:
+            return RedirectResponse(f"/?google_error={quote(str(exc)[:60])}", status_code=302)
+
+        player_id = f"g:{claims['sub']}"
+        try:
+            account = current.account_by_player(player_id)
+            if account is None:
+                current.create_account("google", player_id, None, player_id, secrets.token_hex(12))
+            token = new_token()
+            expires = session_window()
+            current.create_session(token_digest(token), player_id, datetime.fromtimestamp(expires, timezone.utc))
+        except DatabaseUnavailable:
+            return RedirectResponse("/?google_error=unreachable", status_code=302)
+
+        return RedirectResponse(f"/?signin={token}&player={player_id}", status_code=302)
 
     @app.post("/api/auth/google")
     async def google_login(request: Request) -> JSONResponse:
