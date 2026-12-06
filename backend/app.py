@@ -37,6 +37,7 @@ from .auth import (
     token_digest,
     verify_password,
 )
+from .google_auth import GoogleAuthError, google_claims
 from .telegram_bot import handle_update
 from .telegram import InitDataError, player_id_from, sign, verify_login_widget
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -419,6 +420,8 @@ def create_app(
                 "storage": "postgres" if store_of() is not None else "none",
                 "build": BUILD_ID,
                 "telegramVerified": bool(app.state.bot_token),
+                "google": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip()),
+                "googleClientId": os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
             }
         )
 
@@ -431,6 +434,8 @@ def create_app(
                 "wsUrl": app.state.ws_url,
                 "realtime": bool(app.state.realtime),
                 "telegramVerified": bool(app.state.bot_token),
+                "google": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip()),
+                "googleClientId": os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
                 "telegramToken": {
                     "present": bool(app.state.bot_token),
                     "looksValid": bool(re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", app.state.bot_token or "")),
@@ -735,6 +740,40 @@ def create_app(
         app.state.last_init = None
         return issue_session(current, player_id)
 
+    @app.post("/api/auth/google")
+    async def google_login(request: Request) -> JSONResponse:
+        """Sign in with a Google ID token, verified against Google itself."""
+        current = store_of()
+        if current is None:
+            return json_error(503, "Accounts are not configured")
+        client_id = (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
+        if not client_id:
+            return json_error(503, "Google sign-in is not configured")
+        if not app.state.writes.allow(client_ip(request)):
+            return json_error(429, "Too many requests")
+
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001 - a malformed body is a bad request
+            return json_error(400, "That sign-in could not be read")
+        credential = (body or {}).get("credential") if isinstance(body, dict) else None
+        if not credential or not isinstance(credential, str):
+            return json_error(400, "That sign-in could not be read")
+
+        try:
+            claims = await google_claims(credential, client_id)
+        except GoogleAuthError as exc:
+            return JSONResponse({"error": "Google verification failed", "reason": str(exc)[:80]}, status_code=401)
+
+        player_id = f"g:{claims['sub']}"
+        try:
+            account = current.account_by_player(player_id)
+            if account is None:
+                current.create_account("google", player_id, None, player_id, secrets.token_hex(12))
+        except DatabaseUnavailable:
+            return json_error(503, "Accounts are unreachable right now")
+        return issue_session(current, player_id)
+
     @app.get("/api/auth/me")
     def whoami(request: Request) -> JSONResponse:
         token = bearer_token(request)
@@ -988,6 +1027,8 @@ def create_app(
                 "vercelEnv": os.getenv("VERCEL_ENV") or None,
                 "telegramNames": telegram,
                 "telegramVerified": bool(app.state.bot_token),
+                "google": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip()),
+                "googleClientId": os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
                 "botTokenPresent": bool(app.state.bot_token),
                 "botTokenLooksValid": bool(
                     re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", app.state.bot_token or "")

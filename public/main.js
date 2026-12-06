@@ -1909,6 +1909,60 @@ function hideTelegramDoor() {
 /* In a plain browser there is no initData to sign, so Telegram offers the Login
    Widget instead: a button that hands back a payload signed with the same bot
    token. It only appears once the bot's domain is set in BotFather. */
+/* Google's own button, drawn by their script. It only appears when the server
+   has a client id - otherwise the page would offer a door that cannot open. */
+async function mountGoogleDoor() {
+  const box = document.getElementById('googleDoor');
+  if (!box) return;
+  let cfg = {};
+  try {
+    cfg = await (await fetch('/api/config')).json();
+  } catch { return; }
+  if (!cfg.google || !cfg.googleClientId) return;
+
+  window.handleGoogleCredential = async (response) => {
+    const status = document.getElementById('loginStatus');
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ credential: response.credential }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        const why = data.reason ? ` (${data.reason})` : '';
+        throw new Error((data.error || 'Google sign-in failed') + why);
+      }
+      writeSession({ token: data.token, playerId: data.playerId });
+      telemetry.feature('account_google');
+      bootAccount();
+    } catch (err) {
+      if (status) status.textContent = err.message || 'Google sign-in failed';
+    }
+  };
+
+  const script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.async = true;
+  script.onload = () => {
+    if (!window.google?.accounts?.id) return;
+    window.google.accounts.id.initialize({
+      client_id: cfg.googleClientId,
+      callback: window.handleGoogleCredential,
+      auto_select: false,
+      cancel_on_tap_outside: true,
+    });
+    window.google.accounts.id.renderButton(box, {
+      theme: 'filled_black',
+      size: 'large',
+      shape: 'pill',
+      text: 'continue_with',
+      width: 280,
+    });
+  };
+  box.append(script);
+}
+
 function mountTelegramWidget() {
   const box = document.getElementById('telegramWidget');
   if (!box || telegram.user()) return;      // inside Telegram the SDK is enough
@@ -3032,6 +3086,7 @@ function keepFieldInView() {
 keepFieldInView();
 hideTelegramDoor();
 mountTelegramWidget();
+mountGoogleDoor();
 goFullscreenOnRotate();
 // runSplash();  // the staged intro is not right yet - see the note in the commit
 document.getElementById('splash')?.remove();
