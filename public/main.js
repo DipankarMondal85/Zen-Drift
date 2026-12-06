@@ -997,52 +997,36 @@ window.addEventListener('focus', checkPlayTime);
    the animations are done, and if the boot has not finished by the time they
    are, the splash says so instead of opening a half-built screen. */
 let appReady = false;
-let splashDone = true;   // nothing is held back while the intro is off
+let splashDone = false;
 let pendingScreen = null;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/* The stages are timed by CSS, so nothing here can race them: this only waits
-   for the app and then takes the overlay away. */
+/* The intro runs on its own clock: three beats, then it takes itself away.
+   Nothing else can end it early, and nothing has to remember to. */
 function runSplash() {
   const el = document.getElementById('splash');
   if (!el) return;
-  // the branding is held for a beat, then released when the app is ready
-  setTimeout(waitForApp, 2400);
-}
 
-function waitForApp() {
-  const started = Date.now();
-  const tick = setInterval(() => {
-    if (appReady) {
-      clearInterval(tick);
-      finishSplash();
-      return;
-    }
-    if (Date.now() - started > 12000) {
-      clearInterval(tick);
-      const note = document.getElementById('splashNote');
-      const retry = document.getElementById('btnSplashRetry');
-      if (note) note.textContent = 'Time is up — the game did not finish loading.';
-      retry?.classList.remove('hidden');
-    }
-  }, 120);
-}
+  const stage = (n) => {
+    el.querySelectorAll('.splash-stage').forEach((node) => {
+      node.classList.toggle('on', Number(node.dataset.stage) === n);
+    });
+  };
 
-function finishSplash() {
-  const el = document.getElementById('splash');
-  const bar = document.getElementById('splashBar');
-  if (bar) bar.style.width = '100%';
+  stage(1);
+  setTimeout(() => stage(2), 1200);
+  setTimeout(() => stage(3), 2400);
   setTimeout(() => {
-    el?.classList.add('done');
+    el.classList.add('done');
     splashDone = true;
-    setTimeout(() => el?.remove(), 500);
+    setTimeout(() => el.remove(), 420);
     if (pendingScreen) {
       const next = pendingScreen;
       pendingScreen = null;
       showScreen(next);
     }
-  }, 260);
+  }, 3400);
 }
 
 document.getElementById('btnSplashRetry')?.addEventListener('click', () => location.reload());
@@ -3088,8 +3072,7 @@ hideTelegramDoor();
 mountTelegramWidget();
 mountGoogleDoor();
 goFullscreenOnRotate();
-// runSplash();  // the staged intro is not right yet - see the note in the commit
-document.getElementById('splash')?.remove();
+runSplash();
 bootAccount();
 checkBuild();
 
