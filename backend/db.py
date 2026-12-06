@@ -6,6 +6,8 @@ retried if the database was asleep (Neon suspends idle projects).
 
 from __future__ import annotations
 
+from .names import NameTaken, clean_name, name_key
+
 import logging
 import threading
 import time
@@ -56,10 +58,15 @@ PROFILES_SCHEMA = """
 CREATE TABLE IF NOT EXISTS profiles (
     player_id       TEXT PRIMARY KEY,
     hero_name       TEXT NOT NULL,
+    name_key        TEXT,
     gender          TEXT NOT NULL DEFAULT 'm',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     name_changed_at TIMESTAMPTZ
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_name_key
+    ON profiles (name_key)
+    WHERE name_key IS NOT NULL;
 """
 
 TELEMETRY_SCHEMA = """
@@ -197,9 +204,25 @@ class LazyStore:
         return self._call("create_profile", player_id, hero_name, gender)
 
     def rename_profile(self, player_id: str, hero_name: str) -> bool:
-        return self._call("rename_profile", player_id, hero_name)
+        self._ensure_schema()
+        key = name_key(hero_name)
+        try:
+            with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+                row = conn.execute(
+                    """
+                    UPDATE profiles
+                    SET hero_name = %s, name_key = %s, name_changed_at = now()
+                    WHERE player_id = %s
+                    RETURNING player_id
+                    """,
+                    (hero_name, key, player_id),
+                ).fetchone()
+        except Exception as exc:  # noqa: BLE001 - the index is the only guard
+            if 'profiles_name_key' in str(exc) or 'duplicate key' in str(exc):
+                raise NameTaken(hero_name) from None
+            raise
+        return row is not None
 
-    # ---- saves ---------------------------------------------------------
     def load_save(self, player_id: str) -> dict | None:
         return self._call("load_save", player_id)
 
@@ -279,6 +302,30 @@ class PostgresStore:
                 conn.execute(PROFILES_SCHEMA)
                 conn.execute(ACCOUNTS_SCHEMA)
                 conn.execute(TELEMETRY_SCHEMA)
+                # older rows predate the key; fill them in, and settle any
+                # collision the old table allowed before the index can watch it
+                rows = conn.execute(
+                    "SELECT player_id, hero_name FROM profiles WHERE name_key IS NULL"
+                ).fetchall()
+                taken = {
+                    r[0]
+                    for r in conn.execute(
+                        "SELECT name_key FROM profiles WHERE name_key IS NOT NULL"
+                    ).fetchall()
+                }
+                for player_id, hero_name in rows:
+                    key = name_key(hero_name)
+                    shown = hero_name
+                    n = 2
+                    while key in taken:
+                        shown = f"{clean_name(hero_name)} {n}"
+                        key = name_key(shown)
+                        n += 1
+                    taken.add(key)
+                    conn.execute(
+                        "UPDATE profiles SET hero_name = %s, name_key = %s WHERE player_id = %s",
+                        (shown, key, player_id),
+                    )
                 conn.commit()
             self._schema_ready = True
 
@@ -375,30 +422,42 @@ class PostgresStore:
 
     def create_profile(self, player_id: str, hero_name: str, gender: str) -> bool:
         self._ensure_schema()
-        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
-            row = conn.execute(
-                """
-                INSERT INTO profiles (player_id, hero_name, gender)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (player_id) DO NOTHING
-                RETURNING player_id
-                """,
-                (player_id, hero_name, gender),
-            ).fetchone()
+        key = name_key(hero_name)
+        try:
+            with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+                row = conn.execute(
+                    """
+                    INSERT INTO profiles (player_id, hero_name, name_key, gender)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (player_id) DO NOTHING
+                    RETURNING player_id
+                    """,
+                    (player_id, hero_name, key, gender),
+                ).fetchone()
+        except Exception as exc:  # noqa: BLE001 - the index is the only guard
+            if 'profiles_name_key' in str(exc) or 'duplicate key' in str(exc):
+                raise NameTaken(hero_name) from None
+            raise
         return row is not None
 
     def rename_profile(self, player_id: str, hero_name: str) -> bool:
         self._ensure_schema()
-        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
-            row = conn.execute(
-                """
-                UPDATE profiles
-                SET hero_name = %s, name_changed_at = now()
-                WHERE player_id = %s
-                RETURNING player_id
-                """,
-                (hero_name, player_id),
-            ).fetchone()
+        key = name_key(hero_name)
+        try:
+            with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+                row = conn.execute(
+                    """
+                    UPDATE profiles
+                    SET hero_name = %s, name_key = %s, name_changed_at = now()
+                    WHERE player_id = %s
+                    RETURNING player_id
+                    """,
+                    (hero_name, key, player_id),
+                ).fetchone()
+        except Exception as exc:  # noqa: BLE001 - the index is the only guard
+            if 'profiles_name_key' in str(exc) or 'duplicate key' in str(exc):
+                raise NameTaken(hero_name) from None
+            raise
         return row is not None
 
     def load_save(self, player_id: str) -> dict | None:

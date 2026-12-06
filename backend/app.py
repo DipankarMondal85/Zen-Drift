@@ -37,6 +37,7 @@ from .auth import (
     token_digest,
     verify_password,
 )
+from .names import NameTaken, clean_name
 from .google_auth import GoogleAuthError, google_claims, google_exchange
 from .telegram_bot import handle_update
 from .telegram import InitDataError, player_id_from, sign, verify_login_widget
@@ -947,9 +948,14 @@ def create_app(
         name, problem = clean_hero_name(body.get("name"))
         if problem:
             return json_error(400, problem)
+        name = clean_name(name)
+        if not name:
+            return json_error(400, "A name is needed")
         gender = "f" if body.get("gender") == "f" else "m"
         try:
             created = current.create_profile(player_id, name, gender)
+        except NameTaken:
+            return json_error(409, "That name is already taken")
         except DatabaseUnavailable:
             return json_error(503, "Profile storage is unreachable right now")
         if not created:
