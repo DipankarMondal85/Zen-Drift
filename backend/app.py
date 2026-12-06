@@ -330,6 +330,14 @@ def google_redirect_uri(request: Any) -> str:
     return f"{base}/api/auth/google/callback"
 
 
+def last_send() -> dict | None:
+    """What the bot's last outbound call did - the reason a silent bot is silent."""
+    from . import telegram_bot as _bot
+    if _bot.LAST_OK is None:
+        return None
+    return {"ok": _bot.LAST_OK, "error": _bot.LAST_ERROR}
+
+
 def bot_username(token: str) -> str | None:
     """Which bot this token belongs to, so a wrong token is visible at a glance."""
     if not token:
@@ -1111,6 +1119,7 @@ def create_app(
                 ),
                 "botUsername": bot_username(app.state.bot_token),
                 "lastUpdate": getattr(app.state, "last_update", None),
+                "lastSend": last_send(),
                 "lastInit": getattr(app.state, "last_init", None),
             }
         )
