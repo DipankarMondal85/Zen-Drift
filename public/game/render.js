@@ -1084,12 +1084,122 @@ export function createRenderer(canvas) {
 
   /* ----------------------------------------------------------------- frame */
 
+
+  /* The base camp: tent above, bedroll left, chest right, and the fire in the
+     middle whose light is the safe ring. Drawn under the actors so the hero and
+     the companion stand in front of it. */
+  function drawCamp(state, cam, now) {
+    if (!state.campX && !state.campY) return;
+    const x = state.campX - cam.x;
+    const y = state.campY - cam.y;
+    if (x < -320 || x > W + 320 || y < -320 || y > H + 320) return;
+
+    const flicker = 0.92 + Math.sin(now / 140) * 0.05 + Math.sin(now / 61) * 0.03;
+    const night = state.night !== false;
+
+    // the light pool: wider and warmer at night
+    const radius = (night ? 230 : 150) * flicker;
+    const pool = ctx.createRadialGradient(x, y, 10, x, y, radius);
+    pool.addColorStop(0, `rgba(255, 200, 130, ${night ? 0.30 : 0.14})`);
+    pool.addColorStop(0.55, `rgba(255, 170, 90, ${night ? 0.13 : 0.06})`);
+    pool.addColorStop(1, 'rgba(255, 150, 70, 0)');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (night) {
+      ctx.strokeStyle = 'rgba(255, 190, 120, 0.20)';
+      ctx.setLineDash([8, 10]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // tent, north of the fire
+    ctx.save();
+    ctx.translate(x, y - 120);
+    drawShadow(0, 46, 104, 26, 0.32);
+    ctx.fillStyle = '#3f5f80';
+    ctx.beginPath();
+    ctx.moveTo(0, -56); ctx.lineTo(96, 30); ctx.lineTo(-96, 30); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2c4258';
+    ctx.beginPath();
+    ctx.moveTo(0, -56); ctx.lineTo(96, 30); ctx.lineTo(0, 30); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#0f1a26';
+    ctx.beginPath();
+    ctx.moveTo(0, -20); ctx.lineTo(38, 30); ctx.lineTo(-38, 30); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#9db2c9';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -56); ctx.lineTo(0, -84); ctx.stroke();
+    ctx.fillStyle = '#ffb46b';
+    ctx.beginPath(); ctx.moveTo(0, -84); ctx.lineTo(30, -72); ctx.lineTo(0, -62); ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    // bedroll, west
+    ctx.save();
+    ctx.translate(x - 190, y - 70);
+    drawShadow(0, 18, 54, 14, 0.28);
+    ctx.fillStyle = '#5a4433';
+    ctx.beginPath(); ctx.roundRect(-52, -22, 104, 44, 14); ctx.fill();
+    ctx.fillStyle = '#7a5c44';
+    ctx.beginPath(); ctx.roundRect(-52, -22, 104, 15, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(217,199,168,0.9)';
+    ctx.beginPath(); ctx.roundRect(-44, -16, 28, 32, 10); ctx.fill();
+    ctx.restore();
+
+    // chest, east
+    ctx.save();
+    ctx.translate(x + 200, y - 64);
+    drawShadow(0, 26, 44, 13, 0.3);
+    ctx.fillStyle = '#5a3f2a';
+    ctx.beginPath(); ctx.roundRect(-42, -26, 84, 52, 7); ctx.fill();
+    ctx.fillStyle = '#77543a';
+    ctx.beginPath(); ctx.roundRect(-42, -26, 84, 16, 7); ctx.fill();
+    ctx.fillStyle = '#ffc46b';
+    ctx.beginPath(); ctx.roundRect(-7, -4, 14, 20, 3); ctx.fill();
+    ctx.restore();
+
+    // the fire itself
+    ctx.save();
+    ctx.translate(x, y);
+    drawShadow(0, 26, 46, 14, 0.35);
+    ctx.strokeStyle = '#4a3222';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-26, -12); ctx.lineTo(26, 12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-26, 12); ctx.lineTo(26, -12); ctx.stroke();
+    ctx.strokeStyle = '#3d2a1d';
+    ctx.beginPath(); ctx.moveTo(-8, -28); ctx.lineTo(8, 26); ctx.stroke();
+
+    const h = 46 * flicker;
+    const flame = ctx.createLinearGradient(0, 10, 0, -h);
+    flame.addColorStop(0, '#ff6b2c');
+    flame.addColorStop(0.55, '#ffa63d');
+    flame.addColorStop(1, '#ffe08a');
+    ctx.fillStyle = flame;
+    ctx.beginPath();
+    ctx.moveTo(0, -h);
+    ctx.quadraticCurveTo(20, -h * 0.45, 18, -6);
+    ctx.quadraticCurveTo(0, 10, -18, -6);
+    ctx.quadraticCurveTo(-20, -h * 0.45, 0, -h);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,246,214,0.95)';
+    ctx.beginPath();
+    ctx.ellipse(0, -12, 7, 13 * flicker, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function draw(state, cam, now) {
     buildMinimap(state.world);
     ctx.fillStyle = '#070b12';
     ctx.fillRect(0, 0, W, H);
 
     drawTiles(state, cam, now);
+    drawCamp(state, cam, now);
 
     const playerY = state.player.y;
     for (const prop of state.world.decor) {

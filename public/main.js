@@ -1,6 +1,6 @@
 // Zen Drift — boot, input, camera, HUD and screen flow.
 
-import { createGame, step, serialize, revive, equipItemById } from '/game/engine/game.js';
+import { createGame, step, serialize, revive, equipItemById, chestInReach } from '/game/engine/game.js';
 import { ITEMS, STARTER, itemById, SLOT_LABEL, slotOf } from '/game/engine/items.js';
 import { ABILITIES, nightNow, recallToCamp, sleepTillDawn } from '/game/engine/game.js';
 import { PETS } from '/game/engine/pet.js';
@@ -561,6 +561,7 @@ function bindButton(id, action) {
 
 bindButton('btnAttack', 'attack');
 bindButton('btnDodge', 'dodge');
+bindButton('btnInteract', 'interact');
 bindButton('btnHeal', 'heal');
 
 /* ---------------------------------------------------------------- screens */
@@ -1994,6 +1995,22 @@ function offerSeasonEvent() {
   host.classList.remove('hidden');
 }
 
+/* A tap anywhere off the card closes it - the same as its cross, with the same
+   bookkeeping, so it does not come back on the next refresh. */
+function tapAnywhereClosesCards() {
+  document.addEventListener('pointerdown', (event) => {
+    const spring = document.querySelector('.spring-banner');
+    if (spring && !spring.contains(event.target)) {
+      spring.querySelector('#eventClose')?.click();
+      return;
+    }
+    const beta = document.getElementById('betaInvite');
+    if (beta && !beta.classList.contains('hidden') && !beta.contains(event.target)) {
+      document.getElementById('btnBetaNo')?.click();
+    }
+  }, true);
+}
+
 function offerBeta() {
   if (document.body.classList.contains('beta')) return;
   try { if (localStorage.getItem(BETA_ASKED) === '1') return; } catch { /* private mode */ }
@@ -2996,6 +3013,10 @@ function frame(now) {
     });
     Object.assign(pressed, { attack: false, dodge: false, interact: false, heal: false, skill: null });
 
+    // the Open button exists only while a chest is within reach
+    const openBtn = document.getElementById('btnInteract');
+    if (openBtn) openBtn.classList.toggle('hidden', !chestInReach(game));
+
     drainEvents();
     handlePhase();
 
@@ -3225,6 +3246,7 @@ hideTelegramDoor();
 mountTelegramWidget();
 mountGoogleDoor();
 showChannel();
+tapAnywhereClosesCards();
 document.getElementById('btnBetaYes')?.addEventListener('click', () => closeBetaInvite(true));
 document.getElementById('btnBetaNo')?.addEventListener('click', () => closeBetaInvite(false));
 goFullscreenOnRotate();
