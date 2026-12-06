@@ -3013,6 +3013,16 @@ function frame(now) {
     });
     Object.assign(pressed, { attack: false, dodge: false, interact: false, heal: false, skill: null });
 
+    // the sleep screen: shown while the camp is counting down to morning
+    const sleepBox = document.getElementById('sleepScreen');
+    if (sleepBox) {
+      const asleep = !!(game && game.sleeping > 0);
+      sleepBox.classList.toggle('hidden', !asleep);
+      const bar = document.getElementById('sleepBar');
+      if (asleep && bar) bar.style.width = `${Math.min(100, (game.sleeping / 3) * 100)}%`;
+      else if (bar) bar.style.width = '0%';
+    }
+
     // the Open button exists only while a chest is within reach
     const openBtn = document.getElementById('btnInteract');
     if (openBtn) openBtn.classList.toggle('hidden', !chestInReach(game));

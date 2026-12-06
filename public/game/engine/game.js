@@ -1053,6 +1053,21 @@ export function step(state, dt, input = {}) {
   if (state.phase !== 'playing') return state;
 
   const p = state.player;
+
+  // Walking into the camp at night starts the sleep: a few seconds of loading,
+  // then dawn. Stepping out cancels it, so it is never forced.
+  const campDist = Math.hypot(p.x - state.campX, p.y - state.campY);
+  if (nightNow() && !state.rested && campDist < CAMP_LIGHT * 0.55) {
+    state.sleeping = (state.sleeping || 0) + dt;
+    if (state.sleeping >= 3) {
+      state.sleeping = 0;
+      sleepTillDawn(state);
+      addEvent(state, 'sleep', 'Morning comes.');
+    }
+  } else if (state.sleeping) {
+    state.sleeping = 0;
+  }
+
   const world = state.world;
 
   p.atkTimer = Math.max(0, p.atkTimer - dt);

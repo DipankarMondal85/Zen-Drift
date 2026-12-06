@@ -1118,48 +1118,56 @@ export function createRenderer(canvas) {
       ctx.setLineDash([]);
     }
 
-    // tent, north of the fire
+    // tent, seen from the side: a ridge sloping away, a lit opening, guy ropes
     ctx.save();
-    ctx.translate(x, y - 120);
-    drawShadow(0, 46, 104, 26, 0.32);
-    ctx.fillStyle = '#3f5f80';
-    ctx.beginPath();
-    ctx.moveTo(0, -56); ctx.lineTo(96, 30); ctx.lineTo(-96, 30); ctx.closePath(); ctx.fill();
+    ctx.translate(x, y - 118);
+    drawShadow(0, 30, 86, 18, 0.34);
+    // the far panel, darker
     ctx.fillStyle = '#2c4258';
     ctx.beginPath();
-    ctx.moveTo(0, -56); ctx.lineTo(96, 30); ctx.lineTo(0, 30); ctx.closePath(); ctx.fill();
+    ctx.moveTo(0, -46); ctx.lineTo(74, 26); ctx.lineTo(-10, 26); ctx.closePath(); ctx.fill();
+    // the near panel
+    ctx.fillStyle = '#3f5f80';
+    ctx.beginPath();
+    ctx.moveTo(0, -46); ctx.lineTo(-10, 26); ctx.lineTo(-86, 26); ctx.closePath(); ctx.fill();
+    // the opening, facing the fire
     ctx.fillStyle = '#0f1a26';
     ctx.beginPath();
-    ctx.moveTo(0, -20); ctx.lineTo(38, 30); ctx.lineTo(-38, 30); ctx.closePath(); ctx.fill();
+    ctx.moveTo(18, -18); ctx.lineTo(46, 26); ctx.lineTo(-4, 26); ctx.closePath(); ctx.fill();
+    // ridge pole and flag
     ctx.strokeStyle = '#9db2c9';
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0, -56); ctx.lineTo(0, -84); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -46); ctx.lineTo(0, -72); ctx.stroke();
     ctx.fillStyle = '#ffb46b';
-    ctx.beginPath(); ctx.moveTo(0, -84); ctx.lineTo(30, -72); ctx.lineTo(0, -62); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -72); ctx.lineTo(26, -62); ctx.lineTo(0, -52); ctx.closePath(); ctx.fill();
+    // guy ropes to the ground
+    ctx.strokeStyle = 'rgba(157,178,201,0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-86, 26); ctx.lineTo(-108, 38); ctx.moveTo(74, 26); ctx.lineTo(96, 38); ctx.stroke();
     ctx.restore();
 
     // bedroll, west
     ctx.save();
-    ctx.translate(x - 190, y - 70);
-    drawShadow(0, 18, 54, 14, 0.28);
+    ctx.translate(x - 150, y - 46);
+    drawShadow(0, 9, 30, 8, 0.28);
     ctx.fillStyle = '#5a4433';
-    ctx.beginPath(); ctx.roundRect(-52, -22, 104, 44, 14); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-30, -12, 60, 24, 8); ctx.fill();
     ctx.fillStyle = '#7a5c44';
-    ctx.beginPath(); ctx.roundRect(-52, -22, 104, 15, 7); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-30, -12, 60, 8, 4); ctx.fill();
     ctx.fillStyle = 'rgba(217,199,168,0.9)';
-    ctx.beginPath(); ctx.roundRect(-44, -16, 28, 32, 10); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-25, -9, 16, 18, 6); ctx.fill();
     ctx.restore();
 
-    // chest, east
+    // chest, east - about 40% of the hero's height
     ctx.save();
-    ctx.translate(x + 200, y - 64);
-    drawShadow(0, 26, 44, 13, 0.3);
+    ctx.translate(x + 170, y - 40);
+    drawShadow(0, 10, 18, 5, 0.3);
     ctx.fillStyle = '#5a3f2a';
-    ctx.beginPath(); ctx.roundRect(-42, -26, 84, 52, 7); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-16, -9, 32, 18, 3); ctx.fill();
     ctx.fillStyle = '#77543a';
-    ctx.beginPath(); ctx.roundRect(-42, -26, 84, 16, 7); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-16, -9, 32, 6, 3); ctx.fill();
     ctx.fillStyle = '#ffc46b';
-    ctx.beginPath(); ctx.roundRect(-7, -4, 14, 20, 3); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-3, -1, 6, 8, 1.5); ctx.fill();
     ctx.restore();
 
     // the fire itself

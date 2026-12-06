@@ -2264,3 +2264,53 @@ body.beta .beta-door { display: none; }
   letter-spacing: 0.04em;
 }
 .rbtn.open.hidden { display: none; }
+
+/* the night-to-morning loading screen: dim, quiet, and gone when dawn comes */
+.sleep-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(120% 100% at 50% 0%, #101c30 0%, #05080e 70%);
+  transition: opacity 0.4s ease;
+}
+.sleep-screen.hidden { display: none; }
+
+.sleep-card { text-align: center; padding: 0 24px; }
+.sleep-card h2 {
+  margin: 18px 0 14px;
+  color: #e8f0fb;
+  font-size: 19px;
+  letter-spacing: 0.01em;
+}
+.sleep-moon {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #e8f1ff;
+  box-shadow: inset -16px 0 0 0 #101c30, 0 0 34px rgba(200, 220, 255, 0.25);
+  animation: sleepDrift 3s ease-in-out infinite;
+}
+@keyframes sleepDrift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.sleep-bar {
+  width: 220px;
+  height: 5px;
+  margin: 0 auto;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.sleep-bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #ffd27a, #ff9a4d);
+  transition: width 0.2s linear;
+}
+.sleep-note { margin: 12px 0 0; color: #8b9bb1; font-size: 12px; }
