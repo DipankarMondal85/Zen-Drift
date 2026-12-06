@@ -734,6 +734,24 @@ function shoot(state, monster, speed = 230) {
   });
 }
 
+/* The fire's ring. At night nothing hostile comes inside it; in daylight the
+   ring is only a picture, so the wilds stay as hard as they were. */
+const CAMP_LIGHT = 210;
+
+function pushedByFire(state, monster, dt) {
+  if (!state.campX && !state.campY) return false;
+  if (!nightNow() || state.rested) return false;
+  const d = Math.hypot(monster.x - state.campX, monster.y - state.campY);
+  if (d > CAMP_LIGHT) return false;
+
+  const angle = Math.atan2(monster.y - state.campY, monster.x - state.campX) || 0;
+  const targetX = state.campX + Math.cos(angle) * (CAMP_LIGHT + 24);
+  const targetY = state.campY + Math.sin(angle) * (CAMP_LIGHT + 24);
+  moveToward(state, monster, targetX, targetY, monster.speed * 1.1, dt);
+  monster.ai = 'idle';
+  return true;
+}
+
 function updateMonster(state, monster, dt) {
   const p = state.player;
   const def = MONSTERS[monster.type];
@@ -747,6 +765,9 @@ function updateMonster(state, monster, dt) {
     monster.ai = 'idle';
     return;
   }
+
+  // the fire keeps the night out
+  if (pushedByFire(state, monster, dt)) return;
 
   const engaged = d < monster.aggro;
 
