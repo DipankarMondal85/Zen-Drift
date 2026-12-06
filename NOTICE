@@ -1,0 +1,19 @@
+ZenDrift
+Copyright © 2026 Kiran Mondal (Riftline Studios)
+
+This product includes software developed by Kiran Mondal.
+
+The source code is licensed under the Apache License, Version 2.0 — see LICENSE.
+
+The following names and marks are trademarks of the owner and are NOT covered by the Apache
+License 2.0:
+
+    ZenDrift          the game
+    ZenCore           the engine
+    Riftline Studios  the studio
+
+together with the flame, orbit and rift marks in docs/brand/. They may not be used to name
+or promote a product that is not this one.
+
+Contributions are accepted only as pull requests carrying a written report; see
+CONTRIBUTING.md and docs/reports/.

@@ -6,5 +6,11 @@
   "description": "Browser action RPG. The game engine is JavaScript; the server is Go.",
   "scripts": {
     "test": "node --test test/"
+  },
+  "author": "Kiran Mondal",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kiran-mondal/Zen-Drift.git"
   }
 }

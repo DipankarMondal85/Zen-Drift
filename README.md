@@ -1,3 +1,5 @@
+<p align="center"><sub>Owned and maintained by <b>Kiran Mondal</b> · <a href="OWNERSHIP.md">ownership</a> · <a href="CONTRIBUTING.md">contributing</a></sub></p>
+
 <p align="center">
   <img src="docs/logo.png" width="64" alt="ZenDrift logo" />
 </p>
@@ -80,6 +82,14 @@ device. Portrait and landscape both work.
 | ![Sign in](docs/screenshot-login.png) | ![Lobby](docs/screenshot-lobby.png) |
 | ![A run](docs/screenshot-game.png) | ![Boss fight](docs/screenshot-boss.png) |
 | ![Phone](docs/screenshot-mobile.png) | ![Landscape](docs/screenshot-landscape.png) |
+
+## Terms, in one screen
+
+- **Code** — [Apache 2.0](LICENSE). Use it, learn from it, build on it.
+- **Marks** — ZenDrift · ZenCore · Riftline Studios stay the owner's. [Ownership](OWNERSHIP.md) · [Notice](NOTICE)
+- **Changes** — pull request + written report. No report, no merge. [Contributing](CONTRIBUTING.md)
+- **Reports** — every merged change is filed. [Reports](docs/reports/)
+- **Data** — what is stored, what is not. [Security](SECURITY.md)
 
 ## Project structure
 
