@@ -132,19 +132,13 @@
       </div>
     </div>
 
-    <div class="beta-invite hidden" id="betaInvite">
-      <div class="beta-card">
-        <div class="beta-art" aria-hidden="true"></div>
-        <h2>Try the beta build?</h2>
-        <p>The public game stays exactly as it is. The beta is the same game with the
-        new work switched on — it may be rough around the edges, and it is where the
-        next features appear first.</p>
-        <div class="row">
-          <button class="primary small" id="btnBetaYes" type="button">Run the beta</button>
-          <button class="ghost small" id="btnBetaNo" type="button">Keep the public build</button>
-        </div>
-        <p class="beta-note">You can switch back at any time from the corner of the screen.</p>
-      </div>
+    <div class="beta-banner hidden" id="betaInvite" role="status">
+      <button class="beta-x" id="btnBetaNo" type="button" aria-label="Close">×</button>
+      <button class="beta-body" id="btnBetaYes" type="button">
+        <span class="beta-badge">BETA</span>
+        <span class="beta-text"><b>Try the beta build</b><span>New work first. The public game stays as it is.</span></span>
+        <span class="beta-go">Open →</span>
+      </button>
     </div>
 
     <div class="splash" id="splash">
@@ -346,7 +340,7 @@
                 <button type="button" class="modal-tab" data-panel="pets">Pets</button>
                 <button type="button" class="modal-tab" data-panel="account">Account</button>
               </div>
-              <button type="button" class="ghost small" id="btnModalClose">Close</button>
+              <button type="button" class="modal-x" id="btnModalClose" aria-label="Close">×</button>
             </div>
             <div class="modal-body" id="modalBody"></div>
           </div>

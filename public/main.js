@@ -953,6 +953,9 @@ function stopLobbyWeather() {
    fullscreen. Browsers only allow it from a gesture, so a refusal is silent and
    the layout simply carries on. */
 function goFullscreenOnRotate() {
+  // Telegram fills the screen already, and its fullscreen exit sits at the top
+  // left over the game - asking for fullscreen there closes the app instead.
+  if (telegram.user()) return;
   const touch = matchMedia('(pointer: coarse)').matches;
   if (!touch) return;
   const landscape = matchMedia('(orientation: landscape)');
@@ -1167,6 +1170,38 @@ function grantGold(amount) {
     /* private mode */
   }
   return save.player.gold;
+}
+
+/* The next season has a date: 12 January, 05:00 IST. This counts down to it,
+   in days and hours, and shows what it will look like. */
+const NEXT_EVENT_AT = new Date('2027-01-12T05:00:00+05:30').getTime();
+let countdownTimer = null;
+
+function nextEventBanner() {
+  const wrap = document.createElement('div');
+  wrap.className = 'event-banner';
+  wrap.innerHTML = `
+    <div class="event-art" aria-hidden="true"></div>
+    <div class="event-copy">
+      <span class="event-kicker">Next event</span>
+      <b class="event-name">The next season arrives</b>
+      <span class="event-when" id="eventCountdown">—</span>
+    </div>`;
+
+  const label = wrap.querySelector('#eventCountdown');
+  const tick = () => {
+    const left = NEXT_EVENT_AT - Date.now();
+    if (!label) return;
+    if (left <= 0) { label.textContent = 'It is here — open the game'; return; }
+    const days = Math.floor(left / 86400000);
+    const hours = Math.floor((left % 86400000) / 3600000);
+    const mins = Math.floor((left % 3600000) / 60000);
+    label.textContent = `${days} day${days === 1 ? '' : 's'} ${hours} h ${mins} m`;
+  };
+  tick();
+  clearInterval(countdownTimer);
+  countdownTimer = setInterval(tick, 30000);
+  return wrap;
 }
 
 function renderLobbyPanel(kind) {
@@ -1419,6 +1454,8 @@ function renderLobbyPanel(kind) {
   }
 
   if (kind === 'events') {
+    body.append(nextEventBanner());
+
     const head = document.createElement('h3');
     head.textContent = themeInfo.banner.title;
     body.append(head);
