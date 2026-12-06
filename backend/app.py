@@ -425,6 +425,17 @@ def create_app(
             }
         )
 
+    @app.get("/privacy")
+    @app.get("/terms")
+    def legal_page(request: Request) -> Any:
+        """The two pages Google asks for before it will show a consent screen."""
+        name = request.url.path.strip("/")
+        for base in (static_dir, Path(__file__).resolve().parent.parent / "public"):
+            candidate = Path(base) / f"{name}.html"
+            if candidate.is_file():
+                return HTMLResponse(candidate.read_text(encoding="utf-8"))
+        return json_error(404, "Not found")
+
     @app.get("/api/config")
     def config() -> JSONResponse:
         # wsUrl is where the Go gateway lives; `realtime` tells the client
