@@ -2018,6 +2018,22 @@ function offerSpringEvent() {
   host.classList.remove('hidden');
 }
 
+/* A tap anywhere off the card closes it - the same as its cross, with the same
+   bookkeeping, so it does not come back on the next refresh. */
+function tapAnywhereClosesCards() {
+  document.addEventListener('pointerdown', (event) => {
+    const spring = document.querySelector('.spring-banner');
+    if (spring && !spring.contains(event.target)) {
+      spring.querySelector('#eventClose')?.click();
+      return;
+    }
+    const beta = document.getElementById('betaInvite');
+    if (beta && !beta.classList.contains('hidden') && !beta.contains(event.target)) {
+      document.getElementById('btnBetaNo')?.click();
+    }
+  }, true);
+}
+
 function offerBeta() {
   if (document.body.classList.contains('beta')) return;
   try { if (localStorage.getItem(BETA_ASKED) === '1') return; } catch { /* private mode */ }
@@ -3240,6 +3256,7 @@ hideTelegramDoor();
 mountTelegramWidget();
 mountGoogleDoor();
 showChannel();
+tapAnywhereClosesCards();
 document.getElementById('btnBetaYes')?.addEventListener('click', () => closeBetaInvite(true));
 document.getElementById('btnBetaNo')?.addEventListener('click', () => closeBetaInvite(false));
 goFullscreenOnRotate();
