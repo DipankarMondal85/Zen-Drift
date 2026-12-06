@@ -83,6 +83,15 @@ device. Portrait and landscape both work.
 | ![A run](docs/screenshot-game.png) | ![Boss fight](docs/screenshot-boss.png) |
 | ![Phone](docs/screenshot-mobile.png) | ![Landscape](docs/screenshot-landscape.png) |
 
+## Coming: Blossom Drift
+
+Spring arrives **2 February, 03:00 IST** — two new weapons, two dresses, two companions.
+The lobby counts down to it. Nothing else changes until then.
+
+<p align="center">
+  <img src="docs/spring-event.png" alt="The Blossom Drift banner: six spring items and a countdown" width="520" />
+</p>
+
 ## Terms, in one screen
 
 - **Code** — [Apache 2.0](LICENSE). Use it, learn from it, build on it.
