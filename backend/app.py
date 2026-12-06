@@ -54,6 +54,9 @@ MAX_BODY_BYTES = 8 * 1024
 TELEMETRY_MAX_BYTES = 4 * 1024
 TELEMETRY_READS_PER_MINUTE = 30
 TOP_LIMIT = 10
+# `public` is what players get; `beta` is the same code with the work in
+# progress switched on. One variable decides which deployment is which.
+CHANNEL = (os.getenv("CHANNEL") or "public").strip().lower()
 SERVER_NAME = "python-fastapi"
 VERSION = "3.0.0"
 
@@ -426,10 +429,12 @@ def create_app(
             {
                 "server": SERVER_NAME,
                 "version": VERSION,
+                "channel": CHANNEL,
                 "uptime_seconds": round(time.time() - STARTED_AT, 1),
                 "storage": "postgres" if store_of() is not None else "none",
                 "build": BUILD_ID,
                 "telegramVerified": bool(app.state.bot_token),
+                "channel": CHANNEL,
                 "google": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip()),
                 "googleClientId": os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
             }
@@ -455,6 +460,7 @@ def create_app(
                 "wsUrl": app.state.ws_url,
                 "realtime": bool(app.state.realtime),
                 "telegramVerified": bool(app.state.bot_token),
+                "channel": CHANNEL,
                 "google": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip()),
                 "googleClientId": os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
                 "telegramToken": {
@@ -1096,6 +1102,7 @@ def create_app(
                 "vercelEnv": os.getenv("VERCEL_ENV") or None,
                 "telegramNames": telegram,
                 "telegramVerified": bool(app.state.bot_token),
+                "channel": CHANNEL,
                 "google": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip()),
                 "googleClientId": os.getenv("GOOGLE_CLIENT_ID", "").strip() or None,
                 "botTokenPresent": bool(app.state.bot_token),

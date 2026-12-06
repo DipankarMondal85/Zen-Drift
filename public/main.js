@@ -1933,6 +1933,16 @@ function hideTelegramDoor() {
 /* A plain link, not a third-party script: inside Telegram's in-app browser the
    Google script is often blocked, and a button that needs it looks broken. This
    one is an anchor - it always appears, and the server does the talking. */
+/* The beta deployment says so, quietly, in the corner. */
+async function showChannel() {
+  try {
+    const cfg = await (await fetch('/api/config')).json();
+    if (cfg.channel !== 'beta') return;
+    document.getElementById('betaChip')?.classList.remove('hidden');
+    document.title = 'ZenDrift BETA';
+  } catch { /* the chip is a nicety */ }
+}
+
 async function mountGoogleDoor() {
   const box = document.getElementById('googleDoor');
   if (!box) return;
@@ -3105,6 +3115,7 @@ keepFieldInView();
 hideTelegramDoor();
 mountTelegramWidget();
 mountGoogleDoor();
+showChannel();
 goFullscreenOnRotate();
 adoptGoogleSession();
 runSplash();

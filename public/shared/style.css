@@ -2030,3 +2030,18 @@ kbd {
 }
 .acct-avatar svg { display: block; }
 .acct-dot { font: 700 12px/1 system-ui, sans-serif; color: #cdd8ea; }
+
+/* the beta mark: visible, but never in the way */
+.beta-chip {
+  position: fixed;
+  top: 10px;
+  right: 12px;
+  z-index: 300;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font: 800 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  color: #1b1206;
+  background: linear-gradient(180deg, #ffe07a, #ffc02e);
+  box-shadow: 0 4px 14px rgba(255, 190, 40, 0.3);
+}
