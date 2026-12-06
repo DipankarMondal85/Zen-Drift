@@ -1014,9 +1014,30 @@ function runSplash() {
     });
   };
 
+  // landscape first: in portrait the rotate card is the only thing on screen,
+  // and the intro waits until the phone is turned
+  if (portraitQuery.matches) {
+    el.style.display = 'none';
+    const waitForLandscape = () => {
+      if (portraitQuery.matches) return;
+      portraitQuery.removeEventListener('change', waitForLandscape);
+      el.style.display = '';
+      stage(1);
+      startSequence();
+    };
+    portraitQuery.addEventListener('change', waitForLandscape);
+    return;
+  }
+
   stage(1);
-  setTimeout(() => stage(2), 1200);
-  setTimeout(() => stage(3), 2400);
+  startSequence();
+}
+
+function startSequence() {
+  const el = document.getElementById('splash');
+  if (!el) return;
+  setTimeout(() => el.querySelectorAll('.splash-stage').forEach((n) => n.classList.toggle('on', Number(n.dataset.stage) === 2)), 1200);
+  setTimeout(() => el.querySelectorAll('.splash-stage').forEach((n) => n.classList.toggle('on', Number(n.dataset.stage) === 3)), 2400);
   setTimeout(() => {
     el.classList.add('done');
     splashDone = true;
