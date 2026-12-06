@@ -716,7 +716,8 @@ test('the bag survives a save and a reload, all four slots intact', () => {
 /* ------------------------------------------------------------- abilities */
 
 test('abilities unlock with level and then recharge', () => {
-  const state = createGame({ seed: 11 });
+  const state = atStart(createGame({ seed: 11 }));
+  state.monsters.length = 0;          // the test is about cooldowns, not combat
   assert.equal(abilityReady(state, 'whirl').ok, false, 'locked at level 1');
   assert.match(abilityReady(state, 'whirl').reason, /level 2/);
 
