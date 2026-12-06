@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="ZenDrift">
+  <title>ZenDrift — Telegram bot icon</title>
+  <defs>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ff7a4d"/>
+      <stop offset="55%" stop-color="#ffb35c"/>
+      <stop offset="100%" stop-color="#ffe6a3"/>
+    </linearGradient>
+    <radialGradient id="sky" cx="50%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#152741"/>
+      <stop offset="100%" stop-color="#080c14"/>
+    </radialGradient>
+  </defs>
+
+  <!-- the plate: Telegram crops a circle, so the artwork keeps a wide margin -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#sky)"/>
+  <rect x="16.75" y="16.75" width="478.5" height="478.5" rx="111.25" fill="none"
+        stroke="#ffffff" stroke-opacity="0.08" stroke-width="1.5"/>
+
+  <!-- the mark: the same flame as the game logo, drawn for this size -->
+  <g transform="translate(256 262) scale(5.1) translate(-32 -32)">
+    <path d="M32 8c8 10 14 14 14 24a14 14 0 0 1-28 0c0-6 3-9 5-13 1 4 3 6 5 7-1-7 1-12 4-18z" fill="url(#flame)"/>
+    <path d="M32 30c3 4 5 6 5 9a5 5 0 0 1-10 0c0-3 2-5 5-9z" fill="#fff3cf" opacity="0.9"/>
+  </g>
+</svg>
