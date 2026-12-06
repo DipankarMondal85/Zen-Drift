@@ -2068,12 +2068,19 @@ body.beta .beta-door { display: none; }
   bottom: 14px;
   transform: translateX(-50%);
   z-index: 320;
-  width: min(440px, calc(100% - 24px));
-  border-radius: 14px;
-  background: linear-gradient(180deg, #142033, #0d1520);
-  border: 1px solid rgba(255, 200, 120, 0.28);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  width: min(600px, calc(100% - 24px));
+  aspect-ratio: 6 / 4;
+  border-radius: 18px;
+  background:
+    url('/beta-orbit.png') right -40px center / 78% auto no-repeat,
+    radial-gradient(120% 120% at 12% 0%, rgba(122, 156, 255, 0.55) 0%, rgba(58, 74, 150, 0.35) 45%, rgba(18, 24, 48, 0) 75%),
+    linear-gradient(160deg, #26356b 0%, #1a2350 55%, #131a38 100%);
+  border: 1px solid rgba(150, 180, 255, 0.4);
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.55);
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .beta-banner.hidden { display: none; }
 
@@ -2095,9 +2102,9 @@ body.beta .beta-door { display: none; }
 .beta-body {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
   width: 100%;
-  padding: 12px 40px 12px 12px;
+  padding: 24px 60px 24px 26px;
   border: 0;
   background: none;
   color: inherit;
@@ -2106,7 +2113,7 @@ body.beta .beta-door { display: none; }
 }
 .beta-badge {
   flex: none;
-  padding: 4px 8px;
+  padding: 6px 10px;
   border-radius: 7px;
   background: linear-gradient(180deg, #ffe07a, #ffc02e);
   color: #241505;
@@ -2114,9 +2121,9 @@ body.beta .beta-door { display: none; }
   letter-spacing: 0.12em;
 }
 .beta-text { display: flex; flex-direction: column; gap: 2px; }
-.beta-text b { color: #f2f6ff; font-size: 13.5px; }
-.beta-text span { color: #9fb0c6; font-size: 11.5px; }
-.beta-go { margin-left: auto; color: #ffb27a; font: 700 12px/1 system-ui, sans-serif; }
+.beta-text b { color: #ffffff; font-size: 22px; letter-spacing: -0.01em; }
+.beta-text span { color: #c3d0ea; font-size: 13.5px; line-height: 1.55; max-width: 300px; }
+.beta-go { margin-left: auto; color: #ffd166; font: 800 13px/1 system-ui, sans-serif; white-space: nowrap; }
 
 /* the modal's cross: small, in the corner, always in the same place */
 .modal-x {
@@ -2131,3 +2138,87 @@ body.beta .beta-door { display: none; }
   cursor: pointer;
 }
 .modal-x:hover { background: rgba(255, 255, 255, 0.16); }
+
+/* The spring banner: a picture strip of what is coming, and a countdown. */
+.lobby-event {
+  position: absolute;
+  left: 50%;
+  top: 96px;
+  transform: translateX(-50%);
+  z-index: 6;
+  width: min(600px, calc(100% - 72px));
+}
+.lobby-event.hidden { display: none; }
+
+.spring-banner {
+  width: 100%;
+  aspect-ratio: 6 / 4;          /* Kiran asked for 6 by 4 */
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 130% at 12% 0%, rgba(255, 214, 228, 0.98) 0%, rgba(255, 186, 212, 0.96) 46%, rgba(238, 150, 186, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.event-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.event-art {
+  flex: none;
+  width: 92px;
+  height: 62px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background-image: url('/spring/spring_head.png');
+  background-size: cover;
+  background-position: center 42%;
+}
+.event-copy { display: flex; flex-direction: column; gap: 2px; }
+.event-kicker {
+  font: 800 9.5px/1 system-ui, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #8c3a5c;
+}
+.event-name { color: #3d1626; font-size: 16px; white-space: nowrap; }
+.event-when { color: #6d3550; font-size: 12px; font-variant-numeric: tabular-nums; }
+.event-x {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  color: #7a2f4d;
+  font: 700 16px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.event-x:hover { background: rgba(255, 255, 255, 0.18); }
+
+.event-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 12px;
+  padding: 0 14px 14px;
+  flex: 1;
+  align-content: space-between;
+}
+.event-item { margin: 0; }
+.event-item img {
+  display: block;
+  width: 100%;
+  height: 104px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: #14202f;
+}
+.event-item figcaption { display: flex; flex-direction: column; padding-top: 5px; }
+.event-item b { color: #3d1626; font-size: 10.5px; font-weight: 700; }
+.event-item span { color: #8c3a5c; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.1em; }

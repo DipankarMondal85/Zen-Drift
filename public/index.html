@@ -282,15 +282,9 @@
           </button>
         </nav>
 
-        <!-- centre: the event banner, then the hero on the street -->
+        <!-- centre: the hero on the street. News arrives in the pop-up area,
+             not in a permanent strip along the top. -->
         <div class="lobby-centre">
-          <div class="event-banner" id="eventBanner">
-            <div class="event-copy">
-              <b id="eventBannerTitle">The season</b>
-              <span id="eventBannerSub">Loading the calendar…</span>
-            </div>
-            <em class="event-days" id="eventBannerDays">—</em>
-          </div>
           <div class="lobby-stage">
             <canvas id="lobbyFigure" width="430" height="310"></canvas>
           </div>
@@ -327,6 +321,8 @@
           <button class="coop-chip" id="btnCoopQuick" type="button">Play with friends</button>
           <button class="start" id="btnNew" type="button">START</button>
         </div>
+
+        <div class="lobby-event hidden" id="lobbyEventSlot"></div>
 
         <div class="lobby-modal hidden" id="lobbyModal">
           <div class="modal-card">

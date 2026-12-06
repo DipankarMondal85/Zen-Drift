@@ -573,7 +573,7 @@ function showScreen(name) {
     return;
   }
   if (name !== 'title') stopLobbyWeather();
-  if (name === 'title') offerBeta();      // the lobby is up: offer the beta once
+  if (name === 'title') offerSpringEvent();      // the lobby is up: offer the beta once
   // Moving buttons is a lobby job: a fight needs the thumbs, not a menu.
   el.btnLayout?.classList.toggle('hidden', name !== 'title');
   for (const [key, node] of Object.entries(el.screens)) {
@@ -1174,33 +1174,53 @@ function grantGold(amount) {
 
 /* The next season has a date: 12 January, 05:00 IST. This counts down to it,
    in days and hours, and shows what it will look like. */
-const NEXT_EVENT_AT = new Date('2027-01-12T05:00:00+05:30').getTime();
+const NEXT_EVENT_AT = new Date('2027-02-02T03:00:00+05:30').getTime();
 let countdownTimer = null;
+
+const SPRING_ITEMS = [
+  { name: 'Blossom Blade', kind: 'Weapon', art: '/spring/weapon_blossom.png' },
+  { name: 'Wind Staff', kind: 'Weapon', art: '/spring/weapon_staff.png' },
+  { name: 'Spring Robe', kind: 'Dress', art: '/spring/outfit_robe.png' },
+  { name: 'Petal Cloak', kind: 'Dress', art: '/spring/outfit_cloak.png' },
+  { name: 'Spring Lamb', kind: 'Pet', art: '/spring/pet_lamb.png' },
+  { name: 'Blossom Fox', kind: 'Pet', art: '/spring/pet_fox.png' },
+];
 
 function nextEventBanner() {
   const wrap = document.createElement('div');
-  wrap.className = 'event-banner';
+  wrap.className = 'spring-banner';
   wrap.innerHTML = `
-    <div class="event-art" aria-hidden="true"></div>
-    <div class="event-copy">
-      <span class="event-kicker">Next event</span>
-      <b class="event-name">The next season arrives</b>
-      <span class="event-when" id="eventCountdown">—</span>
+    <div class="event-head">
+      <div class="event-art" aria-hidden="true"></div>
+      <div class="event-copy">
+        <span class="event-kicker" style="color:#8c3a5c">Spring event</span>
+        <b class="event-name" style="color:#3d1626">Blossom Drift</b>
+        <span class="event-when"><span id="eventCountdown" style="color:#b3124f;font-weight:800">—</span> <span style="color:#8c3a5c">to go</span></span>
+      </div>
+      <button class="event-x" id="eventClose" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="event-strip">
+      ${SPRING_ITEMS.map((i) => `
+        <figure class="event-item">
+          <img src="${i.art}" alt="${i.name}" width="88" height="88" />
+          <figcaption><b>${i.name}</b><span>${i.kind}</span></figcaption>
+        </figure>`).join('')}
     </div>`;
 
   const label = wrap.querySelector('#eventCountdown');
   const tick = () => {
     const left = NEXT_EVENT_AT - Date.now();
     if (!label) return;
-    if (left <= 0) { label.textContent = 'It is here — open the game'; return; }
+    if (left <= 0) { label.textContent = 'it is here'; return; }
     const days = Math.floor(left / 86400000);
     const hours = Math.floor((left % 86400000) / 3600000);
     const mins = Math.floor((left % 3600000) / 60000);
-    label.textContent = `${days} day${days === 1 ? '' : 's'} ${hours} h ${mins} m`;
+    label.textContent = `${days}d ${hours}h ${mins}m`;
   };
   tick();
   clearInterval(countdownTimer);
   countdownTimer = setInterval(tick, 30000);
+  wrap.querySelector('#eventClose')?.addEventListener('click', () => wrap.remove());
   return wrap;
 }
 
@@ -1973,18 +1993,40 @@ function hideTelegramDoor() {
    one is an anchor - it always appears, and the server does the talking. */
 /* Once the lobby is on screen, offer the beta - once per sitting, and only to
    someone who is on the public build. */
-const BETA_ASKED = 'zendrift_beta_asked';
+const BETA_ASKED = 'zendrift_beta_asked_v1';   // remembered across refreshes
+
+/* The spring banner greets every player who reaches the lobby, with a cross so
+   it never becomes something they cannot get rid of. */
+const SPRING_SEEN = 'zendrift_event_seen';     // one key, one event id
+const SPRING_EVENT_ID = 'blossom-drift-2027-02-02';
+
+function offerSpringEvent() {
+  const host = document.getElementById('lobbyEventSlot');
+  if (!host) return;
+  let seen = false;
+  try { seen = localStorage.getItem(SPRING_SEEN) === SPRING_EVENT_ID; } catch { /* private mode */ }
+  if (seen) { offerBeta(); return; }        // the season was put away: the beta follows
+  host.replaceChildren(nextEventBanner());
+  const card = host.firstElementChild;
+  card?.querySelector('#eventClose')?.addEventListener('click', () => {
+    try { localStorage.setItem(SPRING_SEEN, SPRING_EVENT_ID); } catch { /* private mode */ }
+    host.replaceChildren();
+    host.classList.add('hidden');
+    offerBeta();                            // the next banner waits its turn
+  });
+  host.classList.remove('hidden');
+}
 
 function offerBeta() {
   if (document.body.classList.contains('beta')) return;
-  try { if (sessionStorage.getItem(BETA_ASKED) === '1') return; } catch { /* private mode */ }
+  try { if (localStorage.getItem(BETA_ASKED) === '1') return; } catch { /* private mode */ }
   const box = document.getElementById('betaInvite');
   if (!box) return;
   setTimeout(() => box.classList.remove('hidden'), 700);
 }
 
 function closeBetaInvite(goBeta) {
-  try { sessionStorage.setItem(BETA_ASKED, '1'); } catch { /* private mode */ }
+  try { localStorage.setItem(BETA_ASKED, '1'); } catch { /* private mode */ }
   document.getElementById('betaInvite')?.classList.add('hidden');
   if (goBeta) location.href = '?beta=1';
 }
