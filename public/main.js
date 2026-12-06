@@ -1,6 +1,6 @@
 // Zen Drift — boot, input, camera, HUD and screen flow.
 
-import { createGame, step, serialize, revive, equipItemById } from '/game/engine/game.js';
+import { createGame, step, serialize, revive, equipItemById, chestInReach } from '/game/engine/game.js';
 import { ITEMS, STARTER, itemById, SLOT_LABEL, slotOf } from '/game/engine/items.js';
 import { ABILITIES, nightNow, recallToCamp, sleepTillDawn } from '/game/engine/game.js';
 import { PETS } from '/game/engine/pet.js';
@@ -561,6 +561,7 @@ function bindButton(id, action) {
 
 bindButton('btnAttack', 'attack');
 bindButton('btnDodge', 'dodge');
+bindButton('btnInteract', 'interact');
 bindButton('btnHeal', 'heal');
 
 /* ---------------------------------------------------------------- screens */
@@ -3005,6 +3006,10 @@ function frame(now) {
       skill: pressed.skill,
     });
     Object.assign(pressed, { attack: false, dodge: false, interact: false, heal: false, skill: null });
+
+    // the Open button exists only while a chest is within reach
+    const openBtn = document.getElementById('btnInteract');
+    if (openBtn) openBtn.classList.toggle('hidden', !chestInReach(game));
 
     drainEvents();
     handlePhase();

@@ -631,6 +631,15 @@ function usePotion(state) {
   addFloat(state, p.x, p.y - 30, `+${PLAYER.potionHeal}`, '#8dffb0', 14);
 }
 
+/** True when an unopened chest is close enough to open - the touch UI asks. */
+export function chestInReach(state) {
+  if (!state || !state.player) return false;
+  const p = state.player;
+  return state.world.chests.some(
+    (c) => !c.opened && Math.hypot(c.x - p.x, c.y - p.y) < PLAYER.interactRange,
+  );
+}
+
 function interact(state) {
   const p = state.player;
   let best = null;
