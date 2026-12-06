@@ -4,11 +4,10 @@ import backend.telegram_bot as bot
 
 
 def test_start_replies_with_words_and_the_link(monkeypatch):
-    sent = {}
+    calls = []
 
-    def fake_call(token, method, payload, timeout=6.0):
-        sent["method"] = method
-        sent["payload"] = payload
+    def fake_call(token, method, payload, timeout=3.5):
+        calls.append((method, payload))
         return True
 
     monkeypatch.setattr(bot, "_call", fake_call)
@@ -20,12 +19,38 @@ def test_start_replies_with_words_and_the_link(monkeypatch):
     )
 
     assert result == {"ok": True, "handled": True, "reply": "welcome"}
-    assert sent["method"] == "sendMessage"
-    assert sent["payload"]["chat_id"] == 42
-    text = sent["payload"]["text"]
+
+    message = next(p for m, p in calls if m == "sendMessage")
+    assert message["chat_id"] == 42
+    text = message["text"]
     assert "https://example.test/" in text          # the way in is written out
-    assert "no sign-up" in text
-    assert "reply_markup" not in sent["payload"]     # no button: words instead
+    assert "Sign in" in text                        # and it asks them to sign in
+    assert "reply_markup" not in message            # no button: words instead
+    assert len(text.splitlines()) <= 10             # short lines, not a letter
+
+
+def test_start_greets_by_name_and_sends_the_clip(monkeypatch):
+    calls = []
+
+    def fake_call(token, method, payload, timeout=3.5):
+        calls.append((method, payload))
+        return True
+
+    monkeypatch.setattr(bot, "_call", fake_call)
+
+    bot.handle_update(
+        {"message": {"chat": {"id": 7}, "text": "/start", "from": {"first_name": "Kiran"}}},
+        "t",
+        "https://example.test",
+    )
+
+    methods = [m for m, _ in calls]
+    assert "sendMessage" in methods
+    assert "sendAnimation" in methods
+    message = next(p for m, p in calls if m == "sendMessage")
+    assert "Hi Kiran" in message["text"]
+    clip = next(p for m, p in calls if m == "sendAnimation")
+    assert clip["animation"].endswith("/gameplay.gif")
 
 
 def test_help_is_answered(monkeypatch):

@@ -12,5 +12,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Kiran-mondal/Zen-Drift.git"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

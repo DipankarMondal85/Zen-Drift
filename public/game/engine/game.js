@@ -1211,7 +1211,12 @@ export function serialize(state) {
 }
 
 export function applySave(state, save) {
-  if (!save || save.version !== 1) return state;
+  // A save from an older build, or one half-written when the tab was closed,
+  // can arrive without a `version`. Its shape is the one we know, so read it
+  // rather than throwing the hero away — the next autosave then writes a
+  // complete one over it.
+  if (!save || !save.player) return state;
+  if (save.version !== undefined && save.version !== 1) return state;
   const p = state.player;
   const saved = save.player || {};
   if (saved.gender === 'f' || saved.gender === 'm') p.gender = saved.gender;

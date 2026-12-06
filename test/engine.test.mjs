@@ -430,6 +430,23 @@ test('save and load restores the hero, the chests and the boss flag', () => {
   assert.ok(Math.abs(loaded.player.x - p.x) < 40, 'hero restored near the saved spot');
 });
 
+test('a save with no version stamp still restores the hero', () => {
+  // an older build, or a tab closed mid-write, can leave the stamp off. The
+  // hero, the gold and the loadout must survive it, not be replaced.
+  const state = createGame({ seed: 28 });
+  state.player.gold = 456;
+  state.player.level = 4;
+  state.player.inventory.push('blade_iron');
+  assert.ok(equipItemById(state, 'blade_iron').ok);
+  const save = serialize(state);
+  delete save.version;
+
+  const loaded = createGame({ seed: 28, save });
+  assert.equal(loaded.player.gold, 456);
+  assert.equal(loaded.player.level, 4);
+  assert.equal(loaded.player.equipped.weapon, 'blade_iron');
+});
+
 test('a loaded save at the boss level leaves the gate open', () => {
   const state = createGame({ seed: 26 });
   state.player.level = BOSS_LEVEL_GATE;
@@ -699,7 +716,8 @@ test('the bag survives a save and a reload, all four slots intact', () => {
 /* ------------------------------------------------------------- abilities */
 
 test('abilities unlock with level and then recharge', () => {
-  const state = createGame({ seed: 11 });
+  const state = atStart(createGame({ seed: 11 }));
+  state.monsters.length = 0;          // the test is about cooldowns, not combat
   assert.equal(abilityReady(state, 'whirl').ok, false, 'locked at level 1');
   assert.match(abilityReady(state, 'whirl').reason, /level 2/);
 

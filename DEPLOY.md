@@ -112,7 +112,7 @@ the backend. Telegram Mini Apps require HTTPS.
 | `READ_PER_MINUTE` | backend | `120` | Leaderboard reads per IP. |
 | `WRITE_PER_MINUTE` | backend | `20` | REST score posts per IP. |
 | `STATIC_DIR` | backend | `public/` | Where the game files live. |
-| `REALTIME_ENABLED` | Vercel | `false` | Set `true` once `WS_PUBLIC_URL` points at a live gateway. |
+| `REALTIME_ENABLED` | Vercel | `false` | Set `true` once `WS_PUBLIC_URL` points at a live gateway. On the standalone server it defaults to "on when `WS_PUBLIC_URL` is set", so a Python-only deployment never asks the browser for a socket that is not there. |
 | `ALLOWED_ORIGINS` | gateway | `*` | Comma-separated origins allowed to open a socket. Name yours in production. |
 | `SCORES_PER_MINUTE` | gateway | `6` | Scores per socket per minute. |
 | `WS_HEALTH_URL` | GitHub secret | — | The gateway's `/healthz`, pinged every ten minutes by the keep-alive workflow. |

@@ -23,10 +23,18 @@ def build_app():
     else:
         log.warning("DATABASE_URL is not set — the Hall of Legends stays empty")
 
+    # A socket needs somewhere to live. Without WS_PUBLIC_URL this server has
+    # no /ws of its own, so the client is told the truth and never opens one;
+    # REALTIME_ENABLED=true says a proxy in front is holding /ws for us.
+    ws_url = os.getenv("WS_PUBLIC_URL", "").strip()
+    flag = (os.getenv("REALTIME_ENABLED") or "").strip().lower()
+    realtime = (flag not in ("false", "0", "no")) if flag else bool(ws_url)
+
     return create_app(
         store=store,
         static_dir=os.getenv("STATIC_DIR") or None,
-        ws_url=os.getenv("WS_PUBLIC_URL", "").strip(),
+        ws_url=ws_url,
+        realtime=realtime,
         read_per_minute=int(os.getenv("READ_PER_MINUTE", "120")),
         write_per_minute=int(os.getenv("WRITE_PER_MINUTE", "20")),
         bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),

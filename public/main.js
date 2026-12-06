@@ -574,7 +574,7 @@ function showScreen(name) {
     return;
   }
   if (name !== 'title') stopLobbyWeather();
-  if (name === 'title') offerSpringEvent();      // the lobby is up: offer the beta once
+  if (name === 'title') offerSeasonEvent();      // the lobby is up: offer the season once
   // Moving buttons is a lobby job: a fight needs the thumbs, not a menu.
   el.btnLayout?.classList.toggle('hidden', name !== 'title');
   for (const [key, node] of Object.entries(el.screens)) {
@@ -1173,55 +1173,32 @@ function grantGold(amount) {
   return save.player.gold;
 }
 
-/* The next season has a date: 12 January, 05:00 IST. This counts down to it,
-   in days and hours, and shows what it will look like. */
-const NEXT_EVENT_AT = new Date('2027-02-02T03:00:00+05:30').getTime();
-let countdownTimer = null;
-
-const SPRING_ITEMS = [
-  { name: 'Blossom Blade', kind: 'Weapon', art: '/spring/weapon_blossom.png' },
-  { name: 'Wind Staff', kind: 'Weapon', art: '/spring/weapon_staff.png' },
-  { name: 'Spring Robe', kind: 'Dress', art: '/spring/outfit_robe.png' },
-  { name: 'Petal Cloak', kind: 'Dress', art: '/spring/outfit_cloak.png' },
-  { name: 'Spring Lamb', kind: 'Pet', art: '/spring/pet_lamb.png' },
-  { name: 'Blossom Fox', kind: 'Pet', art: '/spring/pet_fox.png' },
-];
-
-function nextEventBanner() {
+/* The lobby banner is the season's own. Name, colours, dates and the days
+   left all come from the theme data in engine/events.js, so the January theme
+   brings January's banner without a line of code changing. */
+function seasonBanner({ closable = true } = {}) {
   const wrap = document.createElement('div');
-  wrap.className = 'spring-banner';
-  wrap.innerHTML = `
-    <div class="event-head">
-      <div class="event-art" aria-hidden="true"></div>
-      <div class="event-copy">
-        <span class="event-kicker" style="color:#8c3a5c">Spring event</span>
-        <b class="event-name" style="color:#3d1626">Blossom Drift</b>
-        <span class="event-when"><span id="eventCountdown" style="color:#b3124f;font-weight:800">—</span> <span style="color:#8c3a5c">to go</span></span>
-      </div>
-      <button class="event-x" id="eventClose" type="button" aria-label="Close">×</button>
-    </div>
-    <div class="event-strip">
-      ${SPRING_ITEMS.map((i) => `
-        <figure class="event-item">
-          <img src="${i.art}" alt="${i.name}" width="88" height="88" />
-          <figcaption><b>${i.name}</b><span>${i.kind}</span></figcaption>
-        </figure>`).join('')}
-    </div>`;
+  wrap.className = 'season-banner';
+  wrap.dataset.event = theme.id;
+  wrap.style.setProperty('--accent', theme.accent);
+  wrap.style.setProperty('--accent2', theme.accent2);
+  wrap.style.setProperty('--ink', theme.ink);
 
-  const label = wrap.querySelector('#eventCountdown');
-  const tick = () => {
-    const left = NEXT_EVENT_AT - Date.now();
-    if (!label) return;
-    if (left <= 0) { label.textContent = 'it is here'; return; }
-    const days = Math.floor(left / 86400000);
-    const hours = Math.floor((left % 86400000) / 3600000);
-    const mins = Math.floor((left % 3600000) / 60000);
-    label.textContent = `${days}d ${hours}h ${mins}m`;
-  };
-  tick();
-  clearInterval(countdownTimer);
-  countdownTimer = setInterval(tick, 30000);
-  wrap.querySelector('#eventClose')?.addEventListener('click', () => wrap.remove());
+  const next = THEMES[(THEMES.findIndex((t) => t.id === theme.id) + 1) % THEMES.length];
+  wrap.innerHTML = `
+    <div class="season-art" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="season-copy">
+      <span class="season-kicker">Season</span>
+      <b class="season-name">${themeInfo.banner.title}</b>
+      <span class="season-sub">${themeInfo.banner.subtitle}</span>
+      <span class="season-when">${themeInfo.starts} → ${themeInfo.ends} · <b>${themeInfo.daysLeftLabel}</b></span>
+    </div>
+    ${closable ? '<button class="season-x" type="button" aria-label="Close">×</button>' : ''}`;
+
+  const hint = document.createElement('span');
+  hint.className = 'season-next';
+  hint.textContent = `Next: ${next.name}`;
+  wrap.querySelector('.season-copy').append(hint);
   return wrap;
 }
 
@@ -1475,7 +1452,7 @@ function renderLobbyPanel(kind) {
   }
 
   if (kind === 'events') {
-    body.append(nextEventBanner());
+    body.append(seasonBanner({ closable: false }));
 
     const head = document.createElement('h3');
     head.textContent = themeInfo.banner.title;
@@ -1996,24 +1973,24 @@ function hideTelegramDoor() {
    someone who is on the public build. */
 const BETA_ASKED = 'zendrift_beta_asked_v1';   // remembered across refreshes
 
-/* The spring banner greets every player who reaches the lobby, with a cross so
-   it never becomes something they cannot get rid of. */
-const SPRING_SEEN = 'zendrift_event_seen';     // one key, one event id
-const SPRING_EVENT_ID = 'blossom-drift-2027-02-02';
+/* The season's banner greets every player who reaches the lobby, with a cross
+   so it never becomes something they cannot get rid of. The key carries the
+   theme id, so a new season offers itself again instead of staying hidden. */
+const SEASON_SEEN = 'zendrift_season_seen';
 
-function offerSpringEvent() {
+function offerSeasonEvent() {
   const host = document.getElementById('lobbyEventSlot');
   if (!host) return;
-  let seen = false;
-  try { seen = localStorage.getItem(SPRING_SEEN) === SPRING_EVENT_ID; } catch { /* private mode */ }
-  if (seen) { offerBeta(); return; }        // the season was put away: the beta follows
-  host.replaceChildren(nextEventBanner());
-  const card = host.firstElementChild;
-  card?.querySelector('#eventClose')?.addEventListener('click', () => {
-    try { localStorage.setItem(SPRING_SEEN, SPRING_EVENT_ID); } catch { /* private mode */ }
+  let seen = '';
+  try { seen = localStorage.getItem(SEASON_SEEN) || ''; } catch { /* private mode */ }
+  if (seen === theme.id) { offerBeta(); return; }   // this season was put away
+  const card = seasonBanner();
+  host.replaceChildren(card);
+  card.querySelector('.season-x')?.addEventListener('click', () => {
+    try { localStorage.setItem(SEASON_SEEN, theme.id); } catch { /* private mode */ }
     host.replaceChildren();
     host.classList.add('hidden');
-    offerBeta();                            // the next banner waits its turn
+    offerBeta();                                    // the next banner waits its turn
   });
   host.classList.remove('hidden');
 }
@@ -2997,7 +2974,20 @@ window.zendriftState = () => ({
     : null,
 });
 
+let fpsFrames = 0;
+let fpsSince = 0;
+
 function frame(now) {
+  // frames per second, measured - not a guess from the target rate
+  fpsFrames += 1;
+  if (!fpsSince) fpsSince = now;
+  if (now - fpsSince >= 500) {
+    const el = document.getElementById('fps');
+    if (el) el.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} fps`;
+    fpsFrames = 0;
+    fpsSince = now;
+  }
+
   const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
   last = now;
   if (!firstFrameSent) {

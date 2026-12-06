@@ -93,6 +93,21 @@ type testSocket struct {
 }
 
 // dialWS performs a real handshake against the httptest server.
+// waitForClients blocks until the hub holds want clients, or fails the test.
+func waitForClients(t *testing.T, h *hub, want int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if got := h.count(); got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("hub has %d clients, want %d", h.count(), want)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 func dialWS(t *testing.T, serverURL string, origin string) *testSocket {
 	t.Helper()
 	addr := strings.TrimPrefix(serverURL, "http://")
@@ -371,9 +386,10 @@ func TestScoreIsSavedAndBroadcastToEveryone(t *testing.T) {
 	watcher := dialWS(t, server.URL, "http://localhost:8000")
 	defer watcher.close()
 
-	if h.count() != 2 {
-		t.Fatalf("hub has %d clients, want 2", h.count())
-	}
+	// The handshake answers before the handler registers the socket, so a
+	// connection is "connected" a moment after its 101. Wait for it rather
+	// than racing it: this line is the only reason this test ever flaked.
+	waitForClients(t, h, 2)
 
 	player.send(t, `{"type":"score","heroName":"Kiran","level":7,"runSeconds":301,"kills":22}`)
 
