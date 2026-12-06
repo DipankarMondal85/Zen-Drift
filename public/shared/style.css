@@ -2232,3 +2232,13 @@ body.beta .beta-door { display: none; }
   cursor: pointer;
 }
 .season-x:hover { background: rgba(255, 255, 255, 0.72); }
+
+/* the frame rate: small, monospaced, out of the way */
+.hud .fps {
+  font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #7f8ea3;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  font-variant-numeric: tabular-nums;
+}

@@ -2957,7 +2957,20 @@ window.zendriftState = () => ({
     : null,
 });
 
+let fpsFrames = 0;
+let fpsSince = 0;
+
 function frame(now) {
+  // frames per second, measured - not a guess from the target rate
+  fpsFrames += 1;
+  if (!fpsSince) fpsSince = now;
+  if (now - fpsSince >= 500) {
+    const el = document.getElementById('fps');
+    if (el) el.textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} fps`;
+    fpsFrames = 0;
+    fpsSince = now;
+  }
+
   const dt = last ? Math.min((now - last) / 1000, 0.05) : 0;
   last = now;
   if (!firstFrameSent) {
