@@ -573,6 +573,7 @@ function showScreen(name) {
     return;
   }
   if (name !== 'title') stopLobbyWeather();
+  if (name === 'title') offerBeta();      // the lobby is up: offer the beta once
   // Moving buttons is a lobby job: a fight needs the thumbs, not a menu.
   el.btnLayout?.classList.toggle('hidden', name !== 'title');
   for (const [key, node] of Object.entries(el.screens)) {
@@ -1933,6 +1934,24 @@ function hideTelegramDoor() {
 /* A plain link, not a third-party script: inside Telegram's in-app browser the
    Google script is often blocked, and a button that needs it looks broken. This
    one is an anchor - it always appears, and the server does the talking. */
+/* Once the lobby is on screen, offer the beta - once per sitting, and only to
+   someone who is on the public build. */
+const BETA_ASKED = 'zendrift_beta_asked';
+
+function offerBeta() {
+  if (document.body.classList.contains('beta')) return;
+  try { if (sessionStorage.getItem(BETA_ASKED) === '1') return; } catch { /* private mode */ }
+  const box = document.getElementById('betaInvite');
+  if (!box) return;
+  setTimeout(() => box.classList.remove('hidden'), 700);
+}
+
+function closeBetaInvite(goBeta) {
+  try { sessionStorage.setItem(BETA_ASKED, '1'); } catch { /* private mode */ }
+  document.getElementById('betaInvite')?.classList.add('hidden');
+  if (goBeta) location.href = '?beta=1';
+}
+
 /* The beta deployment says so, quietly, in the corner. */
 /* One URL, two channels. `?beta=1` turns the beta on and remembers it;
    `?beta=0` turns it off again. A deployment can also be beta outright, via
@@ -3137,6 +3156,8 @@ hideTelegramDoor();
 mountTelegramWidget();
 mountGoogleDoor();
 showChannel();
+document.getElementById('btnBetaYes')?.addEventListener('click', () => closeBetaInvite(true));
+document.getElementById('btnBetaNo')?.addEventListener('click', () => closeBetaInvite(false));
 goFullscreenOnRotate();
 adoptGoogleSession();
 runSplash();
