@@ -2045,3 +2045,17 @@ kbd {
   background: linear-gradient(180deg, #ffe07a, #ffc02e);
   box-shadow: 0 4px 14px rgba(255, 190, 40, 0.3);
 }
+
+/* the quiet way in: a word beside the build stamp, nothing more */
+.beta-door {
+  color: #8d9bb0;
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(141, 155, 176, 0.5);
+}
+.beta-door:hover { color: #ffb27a; }
+body.beta .beta-door { display: none; }
+
+.beta-chip {
+  text-decoration: none;
+  cursor: pointer;
+}

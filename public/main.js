@@ -1934,13 +1934,34 @@ function hideTelegramDoor() {
    Google script is often blocked, and a button that needs it looks broken. This
    one is an anchor - it always appears, and the server does the talking. */
 /* The beta deployment says so, quietly, in the corner. */
+/* One URL, two channels. `?beta=1` turns the beta on and remembers it;
+   `?beta=0` turns it off again. A deployment can also be beta outright, via
+   CHANNEL=beta, for a preview build. */
+/* The public URL stays public: the beta is only on while the address says so.
+   Nothing is remembered, so nobody is left stuck in beta by a link they tapped
+   once. */
+function betaWanted() {
+  return new URLSearchParams(location.search).get('beta') === '1';
+}
+
 async function showChannel() {
+  let deployedBeta = false;
   try {
     const cfg = await (await fetch('/api/config')).json();
-    if (cfg.channel !== 'beta') return;
-    document.getElementById('betaChip')?.classList.remove('hidden');
-    document.title = 'ZenDrift BETA';
+    deployedBeta = cfg.channel === 'beta';
   } catch { /* the chip is a nicety */ }
+
+  const beta = deployedBeta || betaWanted();
+  document.body.classList.toggle('beta', beta);
+  if (!beta) return;
+
+  const chip = document.getElementById('betaChip');
+  if (chip) {
+    chip.classList.remove('hidden');
+    chip.textContent = 'BETA · back to public';
+    chip.href = '?beta=0';
+  }
+  document.title = 'ZenDrift BETA';
 }
 
 async function mountGoogleDoor() {
