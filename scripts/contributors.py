@@ -14,6 +14,15 @@ import urllib.request
 from pathlib import Path
 
 REPO = os.getenv("GITHUB_REPOSITORY", "Kiran-mondal/Zen-Drift")
+
+# A login is not a name. Add a line here and the chip reads properly; anyone not
+# listed keeps their login, so a new contributor is never left out while waiting
+# for a mapping.
+DISPLAY_NAMES = {
+    "kiran-mondal": "Kiran Mondal",
+    "kiran": "Kiran · dev",
+    "nightshift": "Night Shift",
+}
 OUT = Path(__file__).resolve().parent.parent / "docs" / "contributors.svg"
 WIDTH = 1100
 HEIGHT = 80
@@ -33,7 +42,8 @@ def fetch() -> list[dict]:
 
 
 def label(entry: dict) -> tuple[str, str]:
-    name = entry.get("login") or entry.get("name") or "someone"
+    login = entry.get("login") or entry.get("name") or "someone"
+    name = DISPLAY_NAMES.get(login.lower(), login)
     count = int(entry.get("contributions") or 0)
     role = "1 commit" if count == 1 else f"{count} commits"
     return name, role
