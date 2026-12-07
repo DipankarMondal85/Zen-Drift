@@ -69,6 +69,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS profiles_name_key
     WHERE name_key IS NOT NULL;
 """
 
+BOT_CHATS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS bot_chats (
+    chat_id    BIGINT PRIMARY KEY,
+    first_seen TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
 TELEMETRY_SCHEMA = """
 CREATE TABLE IF NOT EXISTS telemetry_daily (
     day   DATE NOT NULL,
@@ -165,6 +173,26 @@ class LazyStore:
             if not retry:
                 raise
             return getattr(self._connect(), name)(*args)
+
+    def remember_bot_chat(self, chat_id: int) -> None:
+        self._ensure_schema()
+        try:
+            with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO bot_chats (chat_id) VALUES (%s)
+                    ON CONFLICT (chat_id) DO UPDATE SET last_seen = now()
+                    """,
+                    (chat_id,),
+                )
+        except Exception:  # noqa: BLE001 - a missed greeting must not break the reply
+            log.warning("could not remember bot chat %s", chat_id)
+
+    def bot_chats(self) -> list[int]:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            rows = conn.execute("SELECT chat_id FROM bot_chats ORDER BY first_seen").fetchall()
+        return [int(r[0]) for r in rows]
 
     def ping(self) -> None:
         self._call("ping")
@@ -302,6 +330,7 @@ class PostgresStore:
                 conn.execute(PROFILES_SCHEMA)
                 conn.execute(ACCOUNTS_SCHEMA)
                 conn.execute(TELEMETRY_SCHEMA)
+                conn.execute(BOT_CHATS_SCHEMA)
                 # older rows predate the key; fill them in, and settle any
                 # collision the old table allowed before the index can watch it
                 rows = conn.execute(
@@ -330,6 +359,26 @@ class PostgresStore:
             self._schema_ready = True
 
     # -- queries ---------------------------------------------------------- #
+
+    def remember_bot_chat(self, chat_id: int) -> None:
+        self._ensure_schema()
+        try:
+            with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO bot_chats (chat_id) VALUES (%s)
+                    ON CONFLICT (chat_id) DO UPDATE SET last_seen = now()
+                    """,
+                    (chat_id,),
+                )
+        except Exception:  # noqa: BLE001 - a missed greeting must not break the reply
+            log.warning("could not remember bot chat %s", chat_id)
+
+    def bot_chats(self) -> list[int]:
+        self._ensure_schema()
+        with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:
+            rows = conn.execute("SELECT chat_id FROM bot_chats ORDER BY first_seen").fetchall()
+        return [int(r[0]) for r in rows]
 
     def ping(self) -> None:
         with self._pool.connection(timeout=CONNECT_TIMEOUT) as conn:

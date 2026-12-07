@@ -10,6 +10,7 @@ source of truth for reads.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import math
@@ -39,7 +40,7 @@ from .auth import (
 )
 from .names import NameTaken, clean_name
 from .google_auth import GoogleAuthError, google_claims, google_exchange
-from .telegram_bot import handle_update
+from .telegram_bot import bot_send, handle_update
 from .telegram import InitDataError, player_id_from, sign, verify_login_widget
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse
@@ -648,6 +649,14 @@ def create_app(
             return JSONResponse({"ok": True, "handled": False})
 
         message = (update.get("message") or {}) if isinstance(update, dict) else {}
+        chat_id = (message.get("chat") or {}).get("id")
+        if chat_id:
+            try:
+                current_store = store_of()
+                if current_store is not None:
+                    current_store.remember_bot_chat(int(chat_id))
+            except Exception:  # noqa: BLE001 - a greeting is never worth a failure
+                pass
         app.state.last_update = {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "chat": (message.get("chat") or {}).get("id"),
@@ -823,6 +832,44 @@ def create_app(
             return RedirectResponse("/?google_error=unreachable", status_code=302)
 
         return RedirectResponse(f"/?signin={token}&player={player_id}", status_code=302)
+
+    @app.post("/api/telegram/broadcast")
+    async def telegram_broadcast(request: Request) -> JSONResponse:
+        """Send one announcement to every chat that has ever talked to the bot."""
+        secret = (os.getenv("BROADCAST_SECRET") or "").strip()
+        if not secret:
+            return json_error(503, "Broadcasting is not configured")
+        sent = request.headers.get("x-broadcast-secret", "")
+        if not secrets.compare_digest(sent, secret):
+            return json_error(401, "Not allowed")
+
+        current = store_of()
+        if current is None or not app.state.bot_token:
+            return json_error(503, "The bot is not configured")
+
+        try:
+            body = await request.json()
+        except Exception:  # noqa: BLE001 - a malformed body is a bad request
+            return json_error(400, "That announcement could not be read")
+        text = (body or {}).get("text") if isinstance(body, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            return json_error(400, "An announcement needs text")
+
+        try:
+            chats = current.bot_chats()
+        except Exception:  # noqa: BLE001 - storage trouble is a 503, not a 500
+            return json_error(503, "The chat list is unreachable right now")
+
+        delivered = 0
+        failed = 0
+        for chat_id in chats:
+            ok = await asyncio.to_thread(bot_send, app.state.bot_token, chat_id, text.strip())
+            if ok:
+                delivered += 1
+            else:
+                failed += 1
+            await asyncio.sleep(0.05)   # Telegram allows about thirty a second
+        return JSONResponse({"ok": True, "delivered": delivered, "failed": failed, "chats": len(chats)})
 
     @app.post("/api/auth/google")
     async def google_login(request: Request) -> JSONResponse:

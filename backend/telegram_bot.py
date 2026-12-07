@@ -119,3 +119,8 @@ def handle_update(update: dict, token: str, game_url: str) -> dict:
         "text": f"ZenDrift — free, no download.\n{game_url}\n\nSend /start.",
     })
     return {"ok": True, "handled": True, "reply": "nudge"}
+
+
+def bot_send(token: str, chat_id: int, text: str) -> bool:
+    """One message to one chat. Used by the launch announcement."""
+    return _call(token, "sendMessage", {"chat_id": chat_id, "text": text})
