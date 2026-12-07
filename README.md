@@ -16,7 +16,7 @@
 
 <p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-3.0.0-ff9a5c" />
-  <img alt="licence" src="https://img.shields.io/badge/licence-MIT-6ee08a" />
+  <img alt="licence" src="https://img.shields.io/badge/licence-Apache 2.0-6ee08a" />
   <img alt="python" src="https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white" />
   <img alt="go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white" />
   <img alt="javascript" src="https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?logo=javascript&logoColor=black" />
