@@ -1,4 +1,4 @@
-// ZenDrift — co-op: two to four heroes in one world.
+// ZenDrift — co-op: two to eight heroes in one world.
 //
 // The Go gateway owns the rooms; this module is the client half. It is
 // deliberately quiet: when no gateway is configured (`realtime: false`), or

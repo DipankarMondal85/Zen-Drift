@@ -610,24 +610,24 @@ func TestTheOpenRoomTakesAStranger(t *testing.T) {
 	}
 }
 
-func TestARoomHoldsFourAndSaysSo(t *testing.T) {
+func TestARoomHoldsEightAndSaysSo(t *testing.T) {
 	server, _ := newTestGateway(t, nil)
 	host := dialWS(t, server.URL, "https://zendrift.example")
 	defer host.close()
 	code := roomOf(t, host, `{"type":"room_create","name":"host"}`).Code
 
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 7; i++ {
 		sock := dialWS(t, server.URL, "https://zendrift.example")
 		defer sock.close()
 		roomOf(t, sock, `{"type":"room_join","room":"`+code+`","name":"p"}`)
 	}
 
-	fifth := dialWS(t, server.URL, "https://zendrift.example")
-	defer fifth.close()
-	fifth.send(t, `{"type":"room_join","room":"`+code+`","name":"late"}`)
-	msg := fifth.readMessage(t)
+	ninth := dialWS(t, server.URL, "https://zendrift.example")
+	defer ninth.close()
+	ninth.send(t, `{"type":"room_join","room":"`+code+`","name":"late"}`)
+	msg := ninth.readMessage(t)
 	if msg.Type != "error" || !strings.Contains(msg.Error, "full") {
-		t.Fatalf("the fifth player should be turned away, got %+v", msg)
+		t.Fatalf("the ninth player should be turned away, got %+v", msg)
 	}
 }
 

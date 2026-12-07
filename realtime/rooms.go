@@ -1,8 +1,8 @@
 package main
 
-// Co-op rooms: two to four heroes in one world.
+// Co-op rooms: two to eight heroes in one world.
 //
-// The gateway is a relay, not an authority. A room holds at most four players,
+// The gateway is a relay, not an authority. A room holds at most eight players,
 // remembers only where each one said they were, and forwards a move to the
 // other three. The world itself is generated from a seed on each client, so a
 // move is a position — not a simulation step — and a dropped socket simply
@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	maxRoomPeers  = 4
+	maxRoomPeers  = 8
 	roomCodeLen   = 4
 	roomIdleLimit = 6 * time.Hour
 )
@@ -64,7 +64,7 @@ func (r *room) snapshot(except *client) []peerState {
 func (r *room) full() bool { return len(r.members) >= maxRoomPeers }
 
 // roomSet owns every room. One mutex is enough: a move is a map read and a
-// marshal, and four players per room is not a hot path.
+// marshal, and eight players per room is not a hot path.
 type roomSet struct {
 	mu       sync.Mutex
 	rooms    map[string]*room
@@ -186,7 +186,7 @@ func (rs *roomSet) leaveLocked(c *client) {
 		}
 		return
 	}
-	// tell whoever is left, outside the lock would be nicer, but four peers
+	// tell whoever is left, outside the lock would be nicer, but eight peers
 	// and a buffered channel make it a non-issue.
 	for other := range r.members {
 		other.hub.sendJSON(other, ServerMessage{Type: "peer_leave", PeerID: c.id})

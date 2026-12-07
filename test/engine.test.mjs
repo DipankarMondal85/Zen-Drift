@@ -231,7 +231,7 @@ test('levelling up raises max HP and attack, and heals a little', () => {
 });
 
 test('taking a hit grants invulnerability so you cannot be shredded in one frame', () => {
-  const state = createGame({ seed: 15 });
+  const state = awayFromCamp(createGame({ seed: 15 }));
   const p = state.player;
   const monster = placeMonster(state, 'slime', p.x + 10, p.y);
 
@@ -272,7 +272,7 @@ test('potions heal and are consumed', () => {
 });
 
 test('the hero dies at zero HP and can be revived', () => {
-  const state = createGame({ seed: 18 });
+  const state = awayFromCamp(createGame({ seed: 18 }));
   const p = state.player;
   p.hp = 1;
   p.gold = 100;
@@ -292,6 +292,13 @@ test('the hero dies at zero HP and can be revived', () => {
 });
 
 /* --------------------------------------------------------------------- AI */
+
+/** Stand the hero clear of the camp fire, which pushes monsters away at night. */
+function awayFromCamp(state) {
+  state.player.x = state.campX + 420;
+  state.player.y = state.campY + 420;
+  return state;
+}
 
 /** Park the hero on the world's own start tile: open ground, whatever the seed. */
 function atStart(state) {
