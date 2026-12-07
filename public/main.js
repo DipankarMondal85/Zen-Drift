@@ -1593,7 +1593,6 @@ function openLobbyPanel(kind) {
   if (!modal) return;
   telemetry.feature(`lobby_${kind}`);
   modal.classList.remove('hidden');
-  document.querySelectorAll('.modal-tab').forEach((t) => t.classList.toggle('on', t.dataset.panel === kind));
   renderLobbyPanel(kind);
 }
 
@@ -1610,14 +1609,6 @@ document.querySelectorAll('[data-gear]').forEach((slot) => {
 });
 
 document.getElementById('btnCoopQuick')?.addEventListener('click', () => openLobbyPanel('coop'));
-
-document.querySelectorAll('.modal-tab').forEach((tab) => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.modal-tab').forEach((t) => t.classList.remove('on'));
-    tab.classList.add('on');
-    renderLobbyPanel(tab.dataset.panel);
-  });
-});
 
 document.getElementById('btnModalClose')?.addEventListener('click', () => {
   document.getElementById('lobbyModal')?.classList.add('hidden');
