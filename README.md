@@ -92,6 +92,14 @@ The lobby counts down to it. Nothing else changes until then.
   <img src="docs/spring-event.png" alt="The Blossom Drift banner: six spring items and a countdown" width="520" />
 </p>
 
+## Contributors
+
+<p align="center">
+  <img src="docs/contributors.svg" alt="ZenDrift contributors" width="100%" />
+</p>
+
+<p align="center"><sub>Want your name on this line? Read <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> — one pull request, one report, and it scrolls here.</sub></p>
+
 ## Terms, in one screen
 
 - **Code** — [Apache 2.0](LICENSE). Use it, learn from it, build on it.
