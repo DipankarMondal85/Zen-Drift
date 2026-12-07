@@ -98,7 +98,7 @@ The lobby counts down to it. Nothing else changes until then.
   <img src="docs/contributors.svg" alt="ZenDrift contributors" width="100%" />
 </p>
 
-<p align="center"><sub>Want your name on this line? Read <a href="CONTRIBUTING.md">CONTRIBUTING.md</a> — one pull request, one report, and it scrolls here.</sub></p>
+<p align="center"><sub>Everyone with a commit is on this line — one line of code is enough. The strip is redrawn from GitHub automatically. <a href="CONTRIBUTING.md">CONTRIBUTING.md</a></sub></p>
 
 ## Terms, in one screen
 

@@ -1,0 +1,111 @@
+"""Draw the contributors marquee from the repository itself.
+
+Anyone with a commit - one line or a thousand - gets a chip. The list comes from
+GitHub's contributors endpoint, so it never drifts from the truth: if a pull
+request is merged, the next run adds the name.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO = os.getenv("GITHUB_REPOSITORY", "Kiran-mondal/Zen-Drift")
+OUT = Path(__file__).resolve().parent.parent / "docs" / "contributors.svg"
+WIDTH = 1100
+HEIGHT = 80
+
+
+def fetch() -> list[dict]:
+    url = f"https://api.github.com/repos/{REPO}/contributors?per_page=100&anon=0"
+    request = urllib.request.Request(url, headers={
+        "accept": "application/vnd.github+json",
+        "user-agent": "zendrift-contributors",
+    })
+    token = os.getenv("GITHUB_TOKEN")
+    if token:
+        request.add_header("authorization", f"Bearer {token}")
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def label(entry: dict) -> tuple[str, str]:
+    name = entry.get("login") or entry.get("name") or "someone"
+    count = int(entry.get("contributions") or 0)
+    role = "1 commit" if count == 1 else f"{count} commits"
+    return name, role
+
+
+def chip(name: str, role: str, x: int) -> tuple[str, int]:
+    width = 40 + len(name) * 9 + len(role) * 6
+    svg = (
+        f'  <g transform="translate({x} 0)">\n'
+        f'    <rect x="0" y="18" width="{width}" height="44" rx="22" fill="#111c2a" stroke="#26374d"/>\n'
+        f'    <circle cx="24" cy="40" r="6" fill="#ffb46c"/>\n'
+        f'    <text x="40" y="45" fill="#eaf1fb" font-size="15" font-weight="700" '
+        f'font-family="system-ui, sans-serif">{name}</text>\n'
+        f'    <text x="{40 + len(name) * 8.6:.0f}" y="45" fill="#7f8fa6" font-size="11" '
+        f'font-family="system-ui, sans-serif">{role}</text>\n'
+        f'  </g>'
+    )
+    return svg, width
+
+
+def build(people: list[dict]) -> str:
+    rows = [label(p) for p in people] or [("Kiran Mondal", "owner")]
+    rows.append(("You?", "one line is enough"))
+
+    chips: list[str] = []
+    x = 24
+    for _ in range(2):                     # drawn twice, so the loop has no seam
+        for name, role in rows:
+            svg, width = chip(name, role, x)
+            chips.append(svg)
+            x += width + 18
+    half = x / 2
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
+        f'viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label="ZenDrift contributors">\n'
+        f'  <title>ZenDrift contributors</title>\n'
+        f'  <defs>\n'
+        f'    <linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">\n'
+        f'      <stop offset="0" stop-color="#070c12" stop-opacity="1"/>\n'
+        f'      <stop offset="0.08" stop-color="#070c12" stop-opacity="0"/>\n'
+        f'      <stop offset="0.92" stop-color="#070c12" stop-opacity="0"/>\n'
+        f'      <stop offset="1" stop-color="#070c12" stop-opacity="1"/>\n'
+        f'    </linearGradient>\n'
+        f'  </defs>\n'
+        f'  <rect width="{WIDTH}" height="{HEIGHT}" fill="#070c12"/>\n'
+        f'  <g>\n'
+        f'    <animateTransform attributeName="transform" type="translate"\n'
+        f'      from="0 0" to="{-half:.0f} 0" dur="18s" repeatCount="indefinite"/>\n'
+        + "\n".join(chips) + "\n"
+        f'  </g>\n'
+        f'  <rect width="{WIDTH}" height="{HEIGHT}" fill="url(#fade)"/>\n'
+        f'</svg>\n'
+    )
+
+
+def main() -> int:
+    try:
+        people = fetch()
+    except Exception as exc:  # noqa: BLE001 - a rate limit must not break the build
+        print(f"could not read contributors: {exc}")
+        return 0
+
+    people = [p for p in people if (p.get("type") or "User") != "Bot"]
+    svg = build(people)
+    if OUT.exists() and OUT.read_text() == svg:
+        print("contributors unchanged")
+        return 0
+    OUT.write_text(svg)
+    print(f"contributors written: {len(people)} names")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
