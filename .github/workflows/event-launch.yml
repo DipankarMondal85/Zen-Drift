@@ -1,0 +1,83 @@
+name: Event launch
+
+# The announcement for Blossom Drift, sent once, on the day it goes live.
+#
+# The countdown in the lobby ends at 2 February 2027, 03:00 IST, which is
+# 1 February 2027, 21:30 UTC - the schedule below. GitHub can start a scheduled
+# job a little late, so the job checks the date itself rather than trusting the
+# clock it was woken by.
+
+on:
+  schedule:
+    - cron: '30 21 * * *'      # 03:00 IST, every day - the date check decides
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send the announcement now, without waiting for the date'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    name: Tell every chat the event is live
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Is today the day?
+        id: when
+        run: |
+          TODAY=$(TZ=Asia/Kolkata date +%F)
+          echo "Today in IST: $TODAY"
+          if [ "$TODAY" = "2027-02-02" ]; then
+            echo "send=yes" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.test }}" = "true" ]; then
+            echo "A manual test was asked for."
+            echo "send=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not the launch day; nothing to send."
+            echo "send=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the site is armed
+        id: armed
+        if: steps.when.outputs.send == 'yes'
+        run: |
+          curl -sS "https://zendrift.quarry.dpdns.org/api/diag?cb=$GITHUB_RUN_ID" -o diag.json
+          cat diag.json
+          if grep -q '"broadcast":true' diag.json; then
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Broadcasting is not armed on the site (BROADCAST_SECRET missing)."
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Send the announcement
+        if: steps.when.outputs.send == 'yes' && steps.armed.outputs.ok == 'yes'
+        env:
+          SECRET: ${{ secrets.BROADCAST_SECRET }}
+        run: |
+          if [ -z "$SECRET" ]; then
+            echo "::error::Add BROADCAST_SECRET in Settings -> Secrets -> Actions."
+            exit 1
+          fi
+          jq -n --rawfile t docs/launch-message.txt '{text: $t}' > body.json
+          curl -sS -X POST "https://zendrift.quarry.dpdns.org/api/telegram/broadcast" \
+            -H "content-type: application/json" \
+            -H "x-broadcast-secret: $SECRET" \
+            --data @body.json -o result.json
+          cat result.json
+          grep -q '"ok":true' result.json || { echo "::error::The broadcast was refused."; exit 1; }
+          echo "Announcement sent." >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat result.json >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Bump the version and note it
+        if: steps.when.outputs.send == 'yes' && steps.armed.outputs.ok == 'yes'
+        run: |
+          echo "Version is bumped in the same release commit, not here."
+          echo "3.0.0 -> 3.1.0 happens with the merge that ships the event." >> "$GITHUB_STEP_SUMMARY"
