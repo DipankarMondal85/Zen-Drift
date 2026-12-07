@@ -1171,6 +1171,7 @@ def create_app(
                     re.fullmatch(r"\d{5,}:[A-Za-z0-9_-]{20,}", app.state.bot_token or "")
                 ),
                 "botUsername": bot_username(app.state.bot_token),
+                "broadcast": bool((os.getenv("BROADCAST_SECRET") or "").strip()),
                 "lastUpdate": getattr(app.state, "last_update", None),
                 "lastSend": last_send(),
                 "lastInit": getattr(app.state, "last_init", None),
